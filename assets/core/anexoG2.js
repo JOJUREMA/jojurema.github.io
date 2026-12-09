@@ -308,6 +308,16 @@ function generarDatosAnexoG2(ordenTomasDesktop) {
 }
 
 // Construye el HTML de una tabla del Anexo G2 para un subconjunto de tomas (un solo canal de derivación)
+// Formato de números de los anexos G2: coma de miles y decimales fijos (volumen y área 2, caudal 3).
+function _g2N(n, dec) {
+    return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+// Tiempo de operación: entero con coma de miles; con decimales, 2 decimales.
+function _g2T(v) {
+    if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('en-US') : _g2N(v, 2);
+    return v;
+}
+
 function construirTablaG2Html(datosSeccion, tituloSeccion) {
     if (!datosSeccion || datosSeccion.length === 0) return '';
 
@@ -364,25 +374,25 @@ function construirTablaG2Html(datosSeccion, tituloSeccion) {
                 <td style="border: 1px solid #000000; padding: 5px; color:#000000; position:sticky; left:110px; z-index:1; background:#ffffff;"><a href="javascript:void(0)" onclick="abrirG3DesdeTomaG2('${fila.nombreToma.toString().replace(/'/g,"\\'")}')" style="color:#0070c0;text-decoration:underline;cursor:pointer;" title="Ver Anexo G-3 de esta toma">${fila.nombreToma}</a></td>
                 <td style="border: 1px solid #000000; padding: 5px; color:#000000;">${fila.nombreCanalDistribucion || ''}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center; color:#000000;" title="Aptos: ${fila.numUsuariosAptos}, No Aptos Programados: ${fila.numUsuariosNoAptos}">
-    ${fila.numUsuarios > 0 ? fila.numUsuarios : '-'}
+    ${fila.numUsuarios > 0 ? _g2N(fila.numUsuarios, 0) : '-'}
 </td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">
-                    ${fila.volumenProgramado.toFixed(2)}
+                    ${_g2N(fila.volumenProgramado, 2)}
                 </td>
 
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.areaRiego.toFixed(2)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: center; color:#000000;">${fila.tiempoOperacion}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${_g2N(fila.areaRiego, 2)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: center; color:#000000;">${_g2T(fila.tiempoOperacion)}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center; font-size: 9px; color:#000000; white-space:nowrap;">${fila.periodoInicio}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center; font-size: 9px; color:#000000; white-space:nowrap;">${fila.periodoInicioHora}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center; font-size: 9px; color:#000000; white-space:nowrap;">${fila.periodoFin}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center; font-size: 9px; color:#000000; white-space:nowrap;">${fila.periodoFinHora}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.lunes > 0 ? fila.lunes.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.martes > 0 ? fila.martes.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.miercoles > 0 ? fila.miercoles.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.jueves > 0 ? fila.jueves.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.viernes > 0 ? fila.viernes.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.sabado > 0 ? fila.sabado.toFixed(3) : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.domingo > 0 ? fila.domingo.toFixed(3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.lunes > 0 ? _g2N(fila.lunes, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.martes > 0 ? _g2N(fila.martes, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.miercoles > 0 ? _g2N(fila.miercoles, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.jueves > 0 ? _g2N(fila.jueves, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.viernes > 0 ? _g2N(fila.viernes, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.sabado > 0 ? _g2N(fila.sabado, 3) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; color:#000000;">${fila.domingo > 0 ? _g2N(fila.domingo, 3) : '-'}</td>
                 <td style="border: 1px solid #000000; padding: 5px; white-space:normal; word-wrap:break-word; overflow-wrap:break-word; max-width:160px;"></td>
             </tr>
         `;
@@ -407,21 +417,21 @@ function construirTablaG2Html(datosSeccion, tituloSeccion) {
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">TOTAL</td>
                 <td style="border: 1px solid #000000; padding: 5px; position:sticky; left:110px; z-index:1; background:#E6E6E6;"></td>
                 <td style="border: 1px solid #000000; padding: 5px;"></td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${totalGeneralUsuarios}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalGeneralVol.toFixed(2)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalGeneralArea.toFixed(2)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${totalGeneralTiempo}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${_g2N(totalGeneralUsuarios, 0)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalGeneralVol, 2)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalGeneralArea, 2)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${_g2T(totalGeneralTiempo)}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalLunes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalMartes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalMiercoles.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalJueves.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalViernes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalSabado.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${totalDomingo.toFixed(3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalLunes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalMartes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalMiercoles, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalJueves, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalViernes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalSabado, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 5px; text-align: right; font-weight: bold;">${_g2N(totalDomingo, 3)}</td>
                 <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
             </tr>
         </tbody>
@@ -561,8 +571,10 @@ function construirHojaG2ExcelJS(wb, datosSeccion, nombreHoja, tituloSeccion, mes
             c.border = bordeCompleto;
             c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
             c.font = { size: 9, color: { argb: NEGRO } };
+            if (i === 3) c.numFmt = '#,##0';
             if (i === 4 || i === 5) c.numFmt = '#,##0.00';
-            if (i >= 11 && i <= 17) c.numFmt = '0.000';
+            if (i === 6) c.numFmt = Number.isInteger(val) ? '#,##0' : '#,##0.00';
+            if (i >= 11 && i <= 17) c.numFmt = '#,##0.000'; // el caudal siempre con 3 decimales
         });
         filaRow.height = 14;
         r++;
@@ -580,7 +592,7 @@ function construirHojaG2ExcelJS(wb, datosSeccion, nombreHoja, tituloSeccion, mes
     filaTotal.getCell(1).value = 'TOTAL';
     filaTotal.getCell(4).value = totalUsuarios;
     filaTotal.getCell(5).value = parseFloat(totalVol.toFixed(2));
-    filaTotal.getCell(6).value = parseFloat(totalArea.toFixed(2));
+    filaTotal.getCell(6).value = parseFloat(_g2N(totalArea, 2));
     filaTotal.getCell(7).value = totalTiempo;
     filaTotal.getCell(8).value = '-'; filaTotal.getCell(9).value = '-';
     filaTotal.getCell(10).value = '-'; filaTotal.getCell(11).value = '-';
@@ -592,6 +604,11 @@ function construirHojaG2ExcelJS(wb, datosSeccion, nombreHoja, tituloSeccion, mes
     filaTotal.getCell(17).value = parseFloat(totalSab.toFixed(3));
     filaTotal.getCell(18).value = parseFloat(totalDom.toFixed(3));
     filaTotal.getCell(19).value = '-';
+    // formatos numéricos de la fila TOTAL (miles con coma; caudal siempre con 3 decimales)
+    filaTotal.getCell(4).numFmt = '#,##0';
+    filaTotal.getCell(5).numFmt = '#,##0.00'; filaTotal.getCell(6).numFmt = '#,##0.00';
+    filaTotal.getCell(7).numFmt = Number.isInteger(totalTiempo) ? '#,##0' : '#,##0.00';
+    for (let c = 12; c <= 18; c++) filaTotal.getCell(c).numFmt = '#,##0.000';
     for (let c = 1; c <= NUM_COLS; c++) {
         const cell = filaTotal.getCell(c);
         cell.font = { bold: true, size: 9, color: { argb: NEGRO } };
@@ -631,21 +648,21 @@ function construirTablaG2PrintHtml(datosSeccion, tituloSeccion) {
                 <td style="border: 1px solid #000000; padding: 4px; font-weight: 600;">${fila.canalPrincipal}</td>
                 <td style="border: 1px solid #000000; padding: 4px;">${fila.nombreToma}</td>
                 <td style="border: 1px solid #000000; padding: 4px;">${fila.nombreCanalDistribucion || ''}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-weight: 600;">${fila.numUsuarios > 0 ? fila.numUsuarios : '-'}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.volumenProgramado.toFixed(2)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.areaRiego.toFixed(2)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: center;">${fila.tiempoOperacion}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-weight: 600;">${fila.numUsuarios > 0 ? _g2N(fila.numUsuarios, 0) : '-'}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.volumenProgramado, 2)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.areaRiego, 2)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: center;">${_g2T(fila.tiempoOperacion)}</td>
                 <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-size: 8px; white-space:nowrap;">${fila.periodoInicio}</td>
                 <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-size: 8px; white-space:nowrap;">${fila.periodoInicioHora}</td>
                 <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-size: 8px; white-space:nowrap;">${fila.periodoFin}</td>
                 <td style="border: 1px solid #000000; padding: 4px; text-align: center; font-size: 8px; white-space:nowrap;">${fila.periodoFinHora}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.lunes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.martes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.miercoles.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.jueves.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.viernes.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.sabado.toFixed(3)}</td>
-                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${fila.domingo.toFixed(3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.lunes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.martes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.miercoles, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.jueves, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.viernes, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.sabado, 3)}</td>
+                <td style="border: 1px solid #000000; padding: 4px; text-align: right;">${_g2N(fila.domingo, 3)}</td>
                 <td style="border: 1px solid #000000; padding: 4px;"></td>
             </tr>
         `;
@@ -669,21 +686,21 @@ function construirTablaG2PrintHtml(datosSeccion, tituloSeccion) {
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">TOTAL</td>
             <td style="border: 1px solid #000000; padding: 5px;"></td>
             <td style="border: 1px solid #000000; padding: 5px;"></td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${totalUsuariosImp}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalVolumen.toFixed(2)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalArea.toFixed(2)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${totalTiempoOperacion}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${_g2N(totalUsuariosImp, 0)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalVolumen, 2)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalArea, 2)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: center;">${_g2T(totalTiempoOperacion)}</td>
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalLunes.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalMartes.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalMiercoles.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalJueves.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalViernes.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalSabado.toFixed(3)}</td>
-            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${totalDomingo.toFixed(3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalLunes, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalMartes, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalMiercoles, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalJueves, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalViernes, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalSabado, 3)}</td>
+            <td style="border: 1px solid #000000; padding: 5px; text-align: right;">${_g2N(totalDomingo, 3)}</td>
             <td style="border: 1px solid #000000; padding: 5px; text-align: center;">-</td>
         </tr>
     `;

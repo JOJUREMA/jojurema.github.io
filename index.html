@@ -6065,22 +6065,22 @@ const COMISIONES = {
                     f.nUsuarios, +f.volumenTotalM3.toFixed(2), +f.areaProgramadaHa.toFixed(2), +f.tiempoTotalH.toFixed(2),
                     (f.periodoInicioISO || f.semanaInicioISO || '').split('-').reverse().join('/'), (f.periodoInicioHora || '04:00'),
                     (f.periodoFinISO || f.semanaFinISO || '').split('-').reverse().join('/'), (f.periodoFinHora || '20:00'),
-                    ...f.caudalPorDia.map(c => +(c || 0).toFixed(2)),
+                    ...f.caudalPorDia.map(c => +(c || 0).toFixed(3)),
                     f.nPendientes ? ('Pendientes: ' + f.nPendientes + ' usuario(s) / ' + f.areaPendienteHa.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ha') : '',
                 ];
                 vals.forEach((v, i) => {
                     const c = ws.getCell(r, i + 1); c.value = v;
-                    if (COLS_NUM_2DEC.has(i)) c.numFmt = '#,##0.00';
+                    if (COLS_NUM_2DEC.has(i)) c.numFmt = (i >= 11 && i <= 17) ? '#,##0.000' : '#,##0.00'; // caudal (días) con 3 decimales
                     _huaroBorde(c); alinear(c, i);
                 });
                 r++;
             });
             const totalFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00B0F0' } };
             const tot = ['TOTAL', '', '', tU, +tV.toFixed(2), +tA.toFixed(2), +tHmax.toFixed(2), '', '', '', '',
-                ...tDia.map(c => +(c || 0).toFixed(2)), '-'];
+                ...tDia.map(c => +(c || 0).toFixed(3)), '-'];
             tot.forEach((v, i) => {
                 const c = ws.getCell(r, i + 1); c.value = v; c.font = { bold: true }; c.fill = totalFill;
-                if (COLS_NUM_2DEC.has(i)) c.numFmt = '#,##0.00';
+                if (COLS_NUM_2DEC.has(i)) c.numFmt = (i >= 11 && i <= 17) ? '#,##0.000' : '#,##0.00';
                 _huaroBorde(c); alinear(c, i);
             });
             if (!(ctx && ctx.wb)) await _descargarWorkbook(wb, 'Anexo G1.xlsx');
@@ -6145,14 +6145,15 @@ const COMISIONES = {
                     f.nUsuarios > 0 ? f.nUsuarios : '-', +f.volumenTotalM3.toFixed(2), +f.areaProgramadaHa.toFixed(2), +f.tiempoTotalH.toFixed(2),
                     fcorta(f.periodoInicioISO || f.semanaInicioISO), (f.periodoInicioHora || '04:00'),
                     fcorta(f.periodoFinISO || f.semanaFinISO), (f.periodoFinHora || '20:00'),
-                    ...f.caudalPorDia.map(c => +(c || 0).toFixed(2)), obs,
+                    ...f.caudalPorDia.map(c => +(c || 0).toFixed(3)), obs,
                 ];
                 vals.forEach((v, i) => {
                     const c = ws.getCell(r, i + 1); c.value = v;
                     c.font = { name: FUENTE, size: 10, bold: i === 0 };
                     const texto = i <= 2 || i === NC - 1;
                     c.alignment = { horizontal: texto ? 'left' : 'center', vertical: 'middle', wrapText: true };
-                    if ((i >= 4 && i <= 6) || (i >= 11 && i <= 17)) c.numFmt = NUM2;
+                    if (i >= 4 && i <= 6) c.numFmt = NUM2;
+                    if (i >= 11 && i <= 17) c.numFmt = '#,##0.000'; // caudal con 3 decimales
                     _huaroBorde(c);
                 });
                 ws.getRow(r).height = 32;
@@ -6167,7 +6168,7 @@ const COMISIONES = {
                 c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6E6E6' } };
                 c.alignment = { horizontal: 'center', vertical: 'middle' };
                 if (col >= 5 && col <= 7) c.numFmt = NUM2;
-                if (col >= 12 && col <= 18) { c.value = +(tDia[col - 12] || 0).toFixed(2); c.numFmt = NUM2; }
+                if (col >= 12 && col <= 18) { c.value = +(tDia[col - 12] || 0).toFixed(3); c.numFmt = '#,##0.000'; }
                 if (col === NC) c.value = '-';
                 _huaroBorde(c);
             }
@@ -6186,7 +6187,7 @@ const COMISIONES = {
             const alinear = (c, j) => { c.alignment = { horizontal: j === 1 ? 'left' : 'center', vertical: 'middle' }; };
             const bl0 = (datos.bloques && datos.bloques[0]) || null;
             const canalG3 = bl0 ? HuaroCore.huaroCanalBocatoma(bl0.bocatoma) : '';
-            const caudalG3 = bl0 ? (bl0.caudalLs || 0).toFixed(2) + ' (l/s)' : '';
+            const caudalG3 = bl0 ? (bl0.caudalLs || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' (l/s)' : '';
             const multi = (datos.bloques || []).length > 1;
             const wb = (ctx && ctx.wb) || new ExcelJS.Workbook();
             const ws = wb.addWorksheet((ctx && ctx.hoja) || 'Anexo G-3', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1 } });
@@ -6211,7 +6212,7 @@ const COMISIONES = {
             (datos.bloques || []).forEach(bl => {
                 if (multi) {
                     const cB = ws.getCell(r, 1);
-                    cB.value = 'Canal de abastecimiento de agua: ' + HuaroCore.huaroCanalBocatoma(bl.bocatoma) + '   ·   Caudal: ' + ((bl.caudalLs || 0)).toFixed(2) + ' (l/s)';
+                    cB.value = 'Canal de abastecimiento de agua: ' + HuaroCore.huaroCanalBocatoma(bl.bocatoma) + '   ·   Caudal: ' + (bl.caudalLs || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' (l/s)';
                     cB.font = { bold: true, size: 10 };
                     r++;
                 }
@@ -6224,9 +6225,9 @@ const COMISIONES = {
                     const _fd = (p.fechaISO || '').split('-').reverse().join('/');
                     const _ft = (p.fechaTerminoISO || p.fechaISO || '').split('-').reverse().join('/');
                     const vals = [i + 1, p.nombre, +(p.areaHa || 0).toFixed(2), +(p.volumenM3 || 0).toFixed(2),
-                        +(p.tiempoH || 0).toFixed(2), +((p.caudalLs != null ? p.caudalLs : (bl.caudalLs || 0))).toFixed(2),
+                        +(p.tiempoH || 0).toFixed(2), +((p.caudalLs != null ? p.caudalLs : (bl.caudalLs || 0))).toFixed(3),
                         _fd, p.inicioTexto, _ft, p.terminoTexto, p.continuaSemanaSiguiente ? 'Continúa la semana siguiente' : (p.continuaDeSemanaAnterior ? 'Viene de la semana anterior' : '')];
-                    vals.forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v; if (j >= 2 && j <= 5) c.numFmt = '#,##0.00'; _huaroBorde(c); alinear(c, j); });
+                    vals.forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v; if (j >= 2 && j <= 5) c.numFmt = (j === 5) ? '#,##0.000' : '#,##0.00'; _huaroBorde(c); alinear(c, j); });
                     r++;
                 });
                 ['TOTAL', '', +tA.toFixed(2), +tV.toFixed(2), +tH.toFixed(2), '', '', '', '', '', ''].forEach((v, j) => {
@@ -6260,6 +6261,7 @@ const COMISIONES = {
             const ws = wb.addWorksheet((ctx && ctx.hoja) || 'Anexo G-4', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } } });
             ws.columns = Array.from({ length: NC }, () => ({ width: 8.6 }));
             const fmt2 = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const fmt3 = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
             const borde = (f1, c1, f2, c2, estilo) => { // recuadro alrededor de un rango
                 for (let f = f1; f <= f2; f++) for (let c = c1; c <= c2; c++) {
@@ -6300,7 +6302,7 @@ const COMISIONES = {
                 ws.getRow(F(4)).height = 36;
                 const caja = '☐';
                 celda(F(5), 1, 1, caja, { size: 12, h: 'center' }); celda(F(5), 2, 5, 'Nombre del canal:'); celda(F(5), 6, NC, boc, { linea: true, h: 'center' });
-                celda(F(6), 1, 1, caja, { size: 12, h: 'center' }); celda(F(6), 2, 4, 'Caudal:'); celda(F(6), 5, 7, fmt2(p.caudalLs != null ? p.caudalLs : cx.caudalLs), { linea: true, h: 'center' }); celda(F(6), 8, 8, 'l/s.');
+                celda(F(6), 1, 1, caja, { size: 12, h: 'center' }); celda(F(6), 2, 4, 'Caudal:'); celda(F(6), 5, 7, fmt3(p.caudalLs != null ? p.caudalLs : cx.caudalLs), { linea: true, h: 'center' }); celda(F(6), 8, 8, 'l/s.');
                 celda(F(7), 1, 1, caja, { size: 12, h: 'center' }); celda(F(7), 2, 4, 'A partir del día:'); celda(F(7), 5, 6, fcorta(p.fechaISO), { linea: true, h: 'center' });
                 celda(F(7), 7, 7, 'hora:', { h: 'right' }); celda(F(7), 8, 8, p.inicioTexto, { linea: true, h: 'center' });
                 celda(F(7), 9, 10, 'hasta el día:', { h: 'right' }); celda(F(7), 11, 12, fcorta(p.fechaTerminoISO || p.fechaISO), { linea: true, h: 'center' });
@@ -28850,8 +28852,8 @@ async function exportarG3Excel() {
             c.border = bordeCompleto;
             c.alignment = { vertical: 'middle', horizontal: (i === 1 ? 'left' : 'center'), wrapText: true };
             if (i === 2 || i === 3) c.numFmt = '#,##0.00';
-            if (i === 4) c.numFmt = '0.00';
-            if (i === 5) c.numFmt = '0.0000';
+            if (i === 4) c.numFmt = '#,##0.00';
+            if (i === 5) c.numFmt = '#,##0.000'; // caudal siempre con 3 decimales
             c.font = { size: 10, color: { argb: NEGRO } };
         });
         fila.height = 15;
@@ -28880,7 +28882,7 @@ async function exportarG3Excel() {
     filaTotalRow.getCell(5).value = parseFloat(inpTotalTiempo?.value) || 0;
     filaTotalRow.getCell(3).numFmt = '#,##0.00';
     filaTotalRow.getCell(4).numFmt = '#,##0.00';
-    filaTotalRow.getCell(5).numFmt = '0.00';
+    filaTotalRow.getCell(5).numFmt = '#,##0.00';
     for (let c = 1; c <= NUM_COLS; c++) {
         const cell = filaTotalRow.getCell(c);
         cell.font = { bold: true, color: { argb: NEGRO } };

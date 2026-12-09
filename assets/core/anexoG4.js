@@ -88,7 +88,7 @@ function construirAnexoG4RJHtml(datos) {
             </div>
 
             <div class="g4-item"><span class="g4-box"></span> Nombre del canal: <span class="g4-line g4-fill">${canal}</span></div>
-            <div class="g4-item"><span class="g4-box"></span> Caudal: <span class="g4-line g4-fill">${caudalLs.toFixed(2)}</span> l/s</div>
+            <div class="g4-item"><span class="g4-box"></span> Caudal: <span class="g4-line g4-fill">${caudalLs.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span> l/s</div>
             <div class="g4-item">
                 <span class="g4-box"></span> A partir del día:
                 <span class="g4-line g4-fill">${_formatearFechaCortaEs(datos.dtIni)}</span>
@@ -96,8 +96,8 @@ function construirAnexoG4RJHtml(datos) {
                 hasta el día: <span class="g4-line g4-fill">${_formatearFechaCortaEs(datos.dtTer)}</span>
                 Hora: <span class="g4-line g4-fill">${_formatearHoraHHMM(datos.dtTer)}</span>
             </div>
-            <div class="g4-item"><span class="g4-box"></span> Horas total de uso del agua: <span class="g4-line g4-fill">${horasTotal.toFixed(2)}</span></div>
-            <div class="g4-item"><span class="g4-box"></span> Volumen de agua a entregar (m³): <span class="g4-line g4-fill">${volumenEntregar.toFixed(2)}</span></div>
+            <div class="g4-item"><span class="g4-box"></span> Horas total de uso del agua: <span class="g4-line g4-fill">${horasTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+            <div class="g4-item"><span class="g4-box"></span> Volumen de agua a entregar (m³): <span class="g4-line g4-fill">${volumenEntregar.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
 
             <div class="g4-firma-fecha">
                 <span class="g4-line" style="min-width:220px;">${_formatearFechaLargaEs(datos.fechaImpresion)}</span>
@@ -135,11 +135,11 @@ function _textoWhatsAppG4(item) {
     const usuario = item?.usuario || '-';
     const canal = item?.canal || '';
     const codigo = item?.codigo || '';
-    const caudal = (typeof item?.caudalLs === 'number' && isFinite(item.caudalLs)) ? item.caudalLs.toFixed(2) : '';
+    const caudal = (typeof item?.caudalLs === 'number' && isFinite(item.caudalLs)) ? item.caudalLs.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : '';
     const ini = item?.inicioTxt || '';
     const ter = item?.terminoTxt || '';
-    const horas = (typeof item?.horasTotal === 'number' && isFinite(item.horasTotal)) ? item.horasTotal.toFixed(2) : '';
-    const vol = (typeof item?.volumenM3 === 'number' && isFinite(item.volumenM3)) ? item.volumenM3.toFixed(2) : '';
+    const horas = (typeof item?.horasTotal === 'number' && isFinite(item.horasTotal)) ? item.horasTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    const vol = (typeof item?.volumenM3 === 'number' && isFinite(item.volumenM3)) ? item.volumenM3.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 
     return `ANEXO G-4 (Orden de Suministro de Agua)\n` +
         `N°: ${codigo}\n` +

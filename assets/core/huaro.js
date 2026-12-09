@@ -977,6 +977,10 @@ function _huaroDiaDelMes(semanaInicioISO, idx) {
 // (ej. 1234.5 -> "1,234.50") — pedido explícito para todas las columnas
 // numéricas de los Anexos (Volumen, Área, Tiempo, Caudal por día) EXCEPTO
 // "N° de Usuarios", que es un conteo entero y se muestra tal cual.
+// Caudal (l/s): siempre con 3 decimales y coma de miles.
+function _huaroFmtQ(n) {
+    return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
 function _huaroFmtNum(n) {
     return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -1010,7 +1014,7 @@ function huaroConstruirG1Html(datos) {
         (f.caudalPorDia || []).forEach((c, i) => { tDia[i] += c; });
 
         const dias = (f.caudalPorDia || []).map(c =>
-            `<td style="${td}">${_huaroFmtNum(c || 0)}</td>`).join('');
+            `<td style="${td}">${_huaroFmtQ(c || 0)}</td>`).join('');
         const obs = f.nPendientes > 0
             ? `Pendientes: ${f.nPendientes} usuario(s) / ${_huaroFmtNum(f.areaPendienteHa)} ha` : '';
         body += `
@@ -1030,7 +1034,7 @@ function huaroConstruirG1Html(datos) {
             <td style="${tdL}">${_huaroEsc(obs)}</td>
         </tr>`;
     });
-    const totDias = tDia.map(c => `<td style="${td}${totalBg}font-weight:700;">${_huaroFmtNum(c || 0)}</td>`).join('');
+    const totDias = tDia.map(c => `<td style="${td}${totalBg}font-weight:700;">${_huaroFmtQ(c || 0)}</td>`).join('');
 
     return `
     <div style="text-align:center;font-family:Arial,sans-serif;color:#000;font-weight:700;font-size:13px;margin-bottom:2px;">
@@ -1106,7 +1110,7 @@ function huaroConstruirG2Html(datos) {
         (f.caudalPorDia || []).forEach((c, i) => { tDia[i] += c; });
 
         const dias = (f.caudalPorDia || []).map(c =>
-            `<td style="${td}">${_huaroFmtNum((c || 0))}</td>`).join('');
+            `<td style="${td}">${_huaroFmtQ((c || 0))}</td>`).join('');
         const obs = f.nPendientes > 0
             ? `Pendientes: ${f.nPendientes} usuario(s) / ${_huaroFmtNum(f.areaPendienteHa)} ha` : '';
         body += `
@@ -1126,7 +1130,7 @@ function huaroConstruirG2Html(datos) {
             <td style="${tdL}">${_huaroEsc(obs)}</td>
         </tr>`;
     });
-    const totDias = tDia.map(c => `<td style="${td}font-weight:700;">${_huaroFmtNum((c || 0))}</td>`).join('');
+    const totDias = tDia.map(c => `<td style="${td}font-weight:700;">${_huaroFmtQ((c || 0))}</td>`).join('');
 
     return `
     <div style="text-align:center;font-family:Arial,sans-serif;color:#000;font-weight:700;font-size:13px;margin-bottom:8px;">
@@ -1196,7 +1200,7 @@ function huaroConstruirG3Html(datos) {
     const multi = bloques.length > 1;
     const bl0 = bloques[0] || null;
     const canalCab = bl0 ? huaroCanalBocatoma(bl0.bocatoma) : '';
-    const caudalCab = bl0 ? (bl0.caudalLs || 0).toFixed(2) + ' (l/s)' : '';
+    const caudalCab = bl0 ? _huaroFmtQ(bl0.caudalLs || 0) + ' (l/s)' : '';
 
     const bloquesHtml = bloques.map(bl => {
         const prog = (bl.programados || []).slice().sort((a, b) => (a.dia - b.dia) || (a.inicioMin - b.inicioMin));
@@ -1209,7 +1213,7 @@ function huaroConstruirG3Html(datos) {
                 <td style="${td}">${_huaroFmtNum((p.areaHa || 0))}</td>
                 <td style="${td}">${_huaroFmtNum((p.volumenM3 || 0))}</td>
                 <td style="${td}">${_huaroFmtNum((p.tiempoH || 0))}</td>
-                <td style="${td}">${_huaroFmtNum((p.caudalLs != null ? p.caudalLs : caudalLs))}</td>
+                <td style="${td}">${_huaroFmtQ((p.caudalLs != null ? p.caudalLs : caudalLs))}</td>
                 <td style="${td}white-space:nowrap;">${_huaroFechaCorta(p.fechaISO)}</td>
                 <td style="${td}">${p.inicioTexto}</td>
                 <td style="${td}white-space:nowrap;">${_huaroFechaCorta(p.fechaTerminoISO || p.fechaISO)}</td>
@@ -1231,7 +1235,7 @@ function huaroConstruirG3Html(datos) {
 
         return `
         ${multi ? `<div style="font-family:Arial,sans-serif;color:#000;font-size:10px;margin:12px 0 4px;line-height:1.5;font-weight:700;">
-            Canal de abastecimiento de agua: ${_huaroEsc(huaroCanalBocatoma(bl.bocatoma))} &nbsp;·&nbsp; Caudal: ${caudalLs.toFixed(2)} (l/s)
+            Canal de abastecimiento de agua: ${_huaroEsc(huaroCanalBocatoma(bl.bocatoma))} &nbsp;·&nbsp; Caudal: ${_huaroFmtQ(caudalLs)} (l/s)
         </div>` : ''}
         <div style="overflow-x:auto;">
         <table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:10px;width:100%;">
@@ -1307,7 +1311,7 @@ function huaroConstruirG4Html(p, ctx) {
             según el Plan de Aprovechamiento de la Disponibilidad Hídrica aprobado, utilizará el agua según el detalle siguiente:
         </div>
         <div style="margin:7px 0;font-size:11px;"><span style="${box}"></span> Nombre del canal: <span style="${line}">${_huaroEsc(ctx.bocatoma)}</span></div>
-        <div style="margin:7px 0;font-size:11px;"><span style="${box}"></span> Caudal: <span style="${line}">${_huaroFmtNum(caudalLs)}</span> l/s.</div>
+        <div style="margin:7px 0;font-size:11px;"><span style="${box}"></span> Caudal: <span style="${line}">${_huaroFmtQ(caudalLs)}</span> l/s.</div>
         <div style="margin:7px 0;font-size:11px;">
             <span style="${box}"></span> A partir del día:
             <span style="${line}">${_huaroFechaCorta(p.fechaISO)}</span> hora: <span style="${line}min-width:70px;">${p.inicioTexto}</span>
