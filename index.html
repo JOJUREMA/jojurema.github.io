@@ -4072,7 +4072,7 @@ const COMISIONES = {
             return {
                 caudal: simultaneos * qRef, caudalAforo, caudalEditado,
                 inicio: o.inicio || cfg.inicio[anio] || _huaroPatInicioDefecto(anio, perfil),
-                horaIniMin: hIni != null ? hIni : perfil.minInicio, horaFinMin: hFin != null ? hFin : perfil.minFin,
+                horaIniMin: hIni != null ? hIni : perfil.minInicio, horaFinMin: hFin != null ? hFin : perfil.minFin, horaFinMaxMin: perfil.minFinMax || 0,
                 simultaneos, horasPorTopo, horasPorTopoEditado: horasManual, horasAuto: perfil.horasPorTopo,
                 qUsuario: qRef, caudalPorTurno: qRef, refQ: 0, refH: perfil.horasPorTopo,
                 licencia: true, tipoCaudal: !!L.caudalMensualLs, qMensual, areaPadronHa, qAforo, caudalPicoLicLs: simultaneos * qLicMax, aforoLs: aforo,
@@ -4156,7 +4156,8 @@ const COMISIONES = {
         //   4 = los turnos que cruzan el domingo se parten: cada semana tiene solo su tramo (período, horas y volumen).
         //   5 = Yanacocha: datos institucionales del Excel.
         //   6 = Yanacocha: topos por área (0.33 ha/topo) × 7.5 h, 4 a la vez.
-        const HUARO_MOTOR_VERSION = 6;
+        //   7 = Yanacocha: 0.40 ha/topo, 2 a la vez, turno hasta las 17:00 (máx. 18:00 del mismo día).
+        const HUARO_MOTOR_VERSION = 7;
         function _huaroPatCfg() {
             let c = {};
             try { c = JSON.parse(localStorage.getItem(_huaroPrefijoStorage() + 'cfg')) || {}; } catch (e) { c = {}; }
@@ -4327,7 +4328,7 @@ const COMISIONES = {
                 usuarios: _huaroPadron[boc] || [], caudalLs: parseFloat(caudalLs) || 0, bocatoma: boc,
                 desdeISO: rango.desdeISO, hastaISO: rango.hastaISO,
                 caudalPorTurnoLs: p.qUsuario, simultaneos: p.simultaneos, horasPorTopo: p.horasPorTopo,
-                ventanaIniMin: p.horaIniMin, ventanaFinMin: (p.horaFinMin > p.horaIniMin ? p.horaFinMin : p.horaIniMin + 60),
+                ventanaIniMin: p.horaIniMin, ventanaFinMin: (p.horaFinMin > p.horaIniMin ? p.horaFinMin : p.horaIniMin + 60), ventanaFinMaxMin: p.horaFinMaxMin || 0,
                 excluidos: camp.excluidos,
                 mesesIncluidos: rango.meses || null,
             }, _huaroPatCicloOpts(), { caudalPorTurnoMensualLs: p.licencia ? p.qMensual : null }));
@@ -4358,7 +4359,7 @@ const COMISIONES = {
                                     <span>Riegan a la vez</span>
                                     <span><input type="number" id="huaroPatSimul" value="${p.simultaneos}" min="1" max="60" step="1" onchange="huaroPatCfgCambio('Simul')" class="huaro-sel" style="${inpStyle}width:62px;"> usuarios</span>
                                 </div>
-                                <div class="huaro-mini" style="margin-top:6px;">Se programa <b>${_huaroPatRangoTexto(rango)}</b>, de ${hh(p.horaIniMin)} a ${hh(p.horaFinMin)} cada día.</div>
+                                <div class="huaro-mini" style="margin-top:6px;">Se programa <b>${_huaroPatRangoTexto(rango)}</b>, de ${hh(p.horaIniMin)} a ${hh(p.horaFinMin)} cada día${p.horaFinMaxMin > p.horaFinMin ? ' (si hace falta, el turno termina hasta las ' + hh(p.horaFinMaxMin) + ' del mismo día)' : ''}.</div>
                                 <div class="huaro-mini" id="huaroCicloInfoBoc" style="margin-top:4px;"></div>
                             </div>`;
         }
@@ -4600,7 +4601,7 @@ const COMISIONES = {
                 const r = HuaroCore.huaroCronogramaCampana(Object.assign({
                     usuarios: us, caudalLs: p.caudal, desdeISO: p.inicio, hastaISO: p.inicio,
                     caudalPorTurnoLs: p.qUsuario, simultaneos: p.simultaneos, horasPorTopo: p.horasPorTopo,
-                    ventanaIniMin: p.horaIniMin, ventanaFinMin: (p.horaFinMin > p.horaIniMin ? p.horaFinMin : p.horaIniMin + 60),
+                    ventanaIniMin: p.horaIniMin, ventanaFinMin: (p.horaFinMin > p.horaIniMin ? p.horaFinMin : p.horaIniMin + 60), ventanaFinMaxMin: p.horaFinMaxMin || 0,
                     excluidos: _huaroLeerCampana(b).excluidos,
                 }, _huaroPatCicloOpts(), { caudalPorTurnoMensualLs: p.licencia ? p.qMensual : null }));
                 const ciclo = r.excedeFrecuencia

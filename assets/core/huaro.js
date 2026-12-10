@@ -112,7 +112,9 @@ const HUARO_PERFILES = {
         ala: 'ADMINISTRACION LOCAL DE AGUA CUSCO',
         prefijoStorage: 'yanacocha',
         horasPorTopo: 7.5, minInicio: 6 * 60, minFin: 17 * 60, refHorasPorTopo: 7.5,
-        cicloContinuo: true, simultaneos: 4, simultaneosReferencia: 4, // los topos de cada predio salen de su área (0.33 ha por topo, al ¼); 7.5 h por topo
+        minFinMax: 18 * 60, // el turno debe terminar a las 17:00; como máximo a las 18:00 del MISMO día
+        haPorTopo: 0.40, // a indicación del tomero: 0.33 a 0.5 ha se riegan en un día (7.5 h) → 0.40 ha por topo
+        cicloContinuo: true, simultaneos: 2, simultaneosReferencia: 2, // los topos de cada predio salen de su área (haPorTopo, al ¼); 7.5 h por topo
         frecuenciaDias: 25, frecuenciaCortaDias: 25, frecuenciaLargaDias: 25, limiteCortoDias: 25, maxDias: 25,
         ordenMayorPrimero: true, // cada predio vuelve a regar a los 25 días exactos: turnos largos primero
         programarHastaProximaSemana: true, // solo hasta el domingo de la semana que entra en vigencia
@@ -264,7 +266,7 @@ const HUARO_LICENCIA_YANACOCHA = {
     mensualM3: [0, 0, 0, 7003, 18604, 21227, 27726, 24423, 20259, 17445, 20259, 24529],
     riegosPorMes: 30 / 25, // riego cada 25 días
     aforoLs: {}, aforoFecha: '', mesesConAforo: [],
-    simultaneos: { 'SINGUNAPAMPA': 4 },
+    simultaneos: { 'SINGUNAPAMPA': 2 },
 };
 // Licencia del perfil activo (null en Huaro y Patacancha, que no usan modelo de licencia).
 function huaroLicenciaActual() {
@@ -513,9 +515,10 @@ function huaroParsearPadronHoja(filas2D, sheetName) {
 // padrón de Patacancha abundan 0.17 ha (½ topo), 0.33 (1), 0.085 (¼) y
 // 1.666 (5 topos); las áreas medidas exactas (0.4199 ha) quedan al ¼ más
 // cercano (1¼ topo). Un área ≤ 0 se trata como el mínimo (¼ topo).
-function huaroToposDesdeArea(areaHa) {
+function huaroToposDesdeArea(areaHa, haPorTopo) {
     const a = parseFloat(areaHa) || 0;
-    return Math.max(0.25, Math.round((a / HUARO_HA_POR_TOPO) * 4) / 4);
+    const hpt = (parseFloat(haPorTopo) > 0) ? parseFloat(haPorTopo) : HUARO_HA_POR_TOPO; // por perfil (Yanacocha 0.40) o 0.33
+    return Math.max(0.25, Math.round((a / hpt) * 4) / 4);
 }
 
 // ── Parser del padrón de YANACOCHA (Formato A-2: relación de personas en proceso de formalización) ──
@@ -562,7 +565,7 @@ function huaroParsearPadronYanacocha(filas2D) {
         if (!porCanal.has(canal)) porCanal.set(canal, []);
         const lista = porCanal.get(canal);
         lista.push({ nOrden: lista.length + 1, nombre: nombre.toUpperCase(), apellidos: nombre.toUpperCase(), nombres: '',
-            areaHa: Math.round(area * 10000) / 10000, topos: topoFijo || huaroToposDesdeArea(area), toposTexto: '', dni: limpiar(f[cDoc]) });
+            areaHa: Math.round(area * 10000) / 10000, topos: topoFijo || huaroToposDesdeArea(area, HUARO_PERFILES.YANACOCHA.haPorTopo), toposTexto: '', dni: limpiar(f[cDoc]) });
     }
     const out = [];
     porCanal.forEach((usuarios, boc) => out.push({ bocatoma: boc, comite, usuarios }));
@@ -702,6 +705,8 @@ function huaroCronogramaCampana(opts) {
     const fin = (opts.ventanaFinMin != null) ? opts.ventanaFinMin : HUARO_MIN_FIN_DIA;
     const hxt = (opts.horasPorTopo != null) ? opts.horasPorTopo : HUARO_H_POR_TOPO;
     const win = fin - ini;
+    // Límite máximo del mismo día (Yanacocha: el turno debe terminar a las 17:00, como máximo a las 18:00). Si no hay, es igual a 'fin'.
+    const finMax = Math.max(fin, parseInt(opts.ventanaFinMaxMin, 10) || 0);
     // Caudal por turno MES A MES (Tiaparo: sale del volumen de la licencia). null = caudal fijo.
     const qMes = (iso) => Array.isArray(opts.caudalPorTurnoMensualLs)
         ? (parseFloat(opts.caudalPorTurnoMensualLs[parseInt(String(iso).slice(5, 7), 10) - 1]) || 0) : null;
@@ -718,11 +723,11 @@ function huaroCronogramaCampana(opts) {
             const c = cursores[L];
             const total = Math.round(u.topos * hxt * 60);
             let dia = c.dia, min = c.min;
-            // Un turno que cabe en un día completo no se parte entre dos días.
-            if (total <= win && total > fin - min) { dia++; min = ini; }
+            // Un turno que cabe en un día completo no se parte entre dos días (puede terminar hasta el límite máximo del día).
+            if (total <= finMax - ini && total > finMax - min) { dia++; min = ini; }
             const dia0 = dia, min0 = min;
             let resto = total;
-            while (resto > fin - min) { resto -= (fin - min); dia++; min = ini; }
+            while (resto > finMax - min) { resto -= (fin - min); dia++; min = ini; }
             min += resto;
             out.push({ u, lane: L, dia0, inicioMin: min0, diaFin: dia, finMin: min });
             if (min >= fin) { c.dia = dia + 1; c.min = ini; } else { c.dia = dia; c.min = min; }
