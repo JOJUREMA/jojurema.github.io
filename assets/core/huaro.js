@@ -112,7 +112,8 @@ const HUARO_PERFILES = {
         ala: 'ADMINISTRACION LOCAL DE AGUA CUSCO',
         prefijoStorage: 'yanacocha',
         horasPorTopo: 7.5, minInicio: 6 * 60, minFin: 17 * 60, refHorasPorTopo: 7.5,
-        cicloContinuo: true, simultaneos: 4, simultaneosReferencia: 4,
+        cicloContinuo: true, simultaneos: 5, simultaneosReferencia: 5,
+        topoFijo: 1, // cada predio es 1 topo (7.5 h) sin importar su área
         frecuenciaDias: 25, frecuenciaCortaDias: 25, frecuenciaLargaDias: 25, limiteCortoDias: 25, maxDias: 25,
         ordenMayorPrimero: true, // cada predio vuelve a regar a los 25 días exactos: turnos largos primero
         programarHastaProximaSemana: true, // solo hasta el domingo de la semana que entra en vigencia
@@ -124,6 +125,14 @@ let HUARO_PERFIL_KEY = 'HUARO';
 // Comité cuyo anexo se está generando (Patacancha: cada comité de usuarios
 // tiene sus propios G-1…G-4). Vacío = sin comité (Huaro / vista general).
 let HUARO_COMITE_ACTIVO = '';
+// Aplica datos institucionales leídos de un padrón (Yanacocha): operador → "Sector Hidráulico" de los anexos, sector hidráulico del Excel →
+// "Subsector Hidráulico", organización → Comité. Solo cambia lo que el Excel trae.
+function huaroSetDatosInstitucionales(d) {
+    if (!d) return;
+    if (d.operador) HUARO_JUNTA = d.operador;
+    if (d.sector) { HUARO_SUBSECTOR = d.sector; HUARO_COMISION_NOMBRE = d.sector; }
+    if (d.organizacion && HUARO_PERFILES[HUARO_PERFIL_KEY]) HUARO_PERFILES[HUARO_PERFIL_KEY].comiteNombre = d.organizacion;
+}
 function huaroSetComiteActivo(nombre) { HUARO_COMITE_ACTIVO = nombre ? String(nombre) : ''; }
 function huaroComiteActivo() { return HUARO_COMITE_ACTIVO; }
 // Texto del "Subsector hidráulico" de los anexos: el de la comisión + el comité si lo hay.
@@ -256,7 +265,7 @@ const HUARO_LICENCIA_YANACOCHA = {
     mensualM3: [0, 0, 0, 7003, 18604, 21227, 27726, 24423, 20259, 17445, 20259, 24529],
     riegosPorMes: 30 / 25, // riego cada 25 días
     aforoLs: {}, aforoFecha: '', mesesConAforo: [],
-    simultaneos: { 'SINGUNAPAMPA': 4 },
+    simultaneos: { 'SINGUNAPAMPA': 5 },
 };
 // Licencia del perfil activo (null en Huaro y Patacancha, que no usan modelo de licencia).
 function huaroLicenciaActual() {
@@ -530,7 +539,21 @@ function huaroParsearPadronYanacocha(filas2D) {
     const col = (pred) => enc.findIndex(pred);
     const cUsu = col(x => x === 'USUARIO'), cArea = col(x => x.indexOf('AREA BAJO RIEGO') === 0), cDoc = col(x => x === 'NO DOCUMENTO' || x === 'N DOCUMENTO' || x.indexOf('DOCUMENTO') >= 0 && x.indexOf('ID') < 0 && x !== 'DNI / RUC');
     const cCanal = col(x => x.indexOf('CANAL DE DERIVACION') === 0), cFuente = col(x => x.indexOf('FUENTE DE AGUA') === 0);
-    const comite = HUARO_PERFILES.YANACOCHA.comiteNombre;
+    // Datos institucionales del encabezado del Excel: "Nombre del Operador…", "Nombre del Sector Hidráulico:", "Nombre de la Organización
+    // de Usuarios de Agua:" y "Derecho de uso de agua otorgado:" (rótulo en la columna A, valor en la primera celda con texto a su derecha).
+    const inst = {};
+    for (let i = 0; i < h; i++) {
+        const f = filas[i] || [];
+        const rot = norm(f[0]);
+        const val = limpiar(f.slice(1).find(x => limpiar(x) !== '') || '').toUpperCase();
+        if (!rot || !val) continue;
+        if (rot.indexOf('OPERADOR') >= 0) inst.operador = val;
+        else if (rot.indexOf('SECTOR HIDRAULICO') >= 0) inst.sector = val;
+        else if (rot.indexOf('ORGANIZACION') >= 0) inst.organizacion = val;
+        else if (rot.indexOf('DERECHO DE USO') >= 0) inst.derecho = val;
+    }
+    const comite = inst.organizacion || HUARO_PERFILES.YANACOCHA.comiteNombre;
+    const topoFijo = HUARO_PERFILES.YANACOCHA.topoFijo;
     const porCanal = new Map();
     for (let i = h + 1; i < filas.length; i++) {
         const f = filas[i] || [];
@@ -540,10 +563,11 @@ function huaroParsearPadronYanacocha(filas2D) {
         if (!porCanal.has(canal)) porCanal.set(canal, []);
         const lista = porCanal.get(canal);
         lista.push({ nOrden: lista.length + 1, nombre: nombre.toUpperCase(), apellidos: nombre.toUpperCase(), nombres: '',
-            areaHa: Math.round(area * 10000) / 10000, topos: huaroToposDesdeArea(area), toposTexto: '', dni: limpiar(f[cDoc]) });
+            areaHa: Math.round(area * 10000) / 10000, topos: topoFijo || huaroToposDesdeArea(area), toposTexto: '', dni: limpiar(f[cDoc]) });
     }
     const out = [];
     porCanal.forEach((usuarios, boc) => out.push({ bocatoma: boc, comite, usuarios }));
+    out.institucional = inst;
     return out;
 }
 
@@ -1465,7 +1489,7 @@ if (typeof window !== 'undefined') {
         get HUARO_JUNTA() { return HUARO_JUNTA; }, get HUARO_SUBSECTOR() { return HUARO_SUBSECTOR; },
         get HUARO_COMISION_NOMBRE() { return HUARO_COMISION_NOMBRE; }, get HUARO_FUENTE() { return HUARO_FUENTE; },
         get HUARO_AAA() { return HUARO_AAA; }, get HUARO_ALA() { return HUARO_ALA; },
-        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
+        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, huaroSetDatosInstitucionales, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
         huaroDiasRiegoDefault, huaroNormalizarDiasRiego, huaroResumenDiasRiego,
         HUARO_DIAS_NOMBRE, HUARO_DIAS_ABREV,
         huaroProgramarBocatoma, huaroLunesDeLaSemana,
@@ -1478,7 +1502,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         HUARO_HA_POR_TOPO, HUARO_H_POR_TOPO, HUARO_DIAS_SEMANA,
         HUARO_JUNTA, HUARO_SUBSECTOR, HUARO_COMISION_NOMBRE, HUARO_FUENTE, HUARO_AAA, HUARO_ALA,
-        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
+        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, huaroSetDatosInstitucionales, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
         huaroDiasRiegoDefault, huaroNormalizarDiasRiego, huaroResumenDiasRiego, HUARO_MIN_INICIO_DIA, HUARO_MIN_FIN_DIA,
         HUARO_DIAS_NOMBRE, HUARO_DIAS_ABREV,
         huaroProgramarBocatoma, huaroLunesDeLaSemana,

@@ -3725,6 +3725,7 @@ const COMISIONES = {
                     : esPatacancha
                         ? HuaroCore.huaroParsearPadronPatacancha(data, sn)
                         : [HuaroCore.huaroParsearPadronHoja(data, sn)];
+                if (esYanacocha && parsedLista.institucional) HuaroCore.huaroSetDatosInstitucionales(parsedLista.institucional); // encabezado del Excel
                 parsedLista.forEach(parsed => {
                     if (!parsed.usuarios.length) return;
                     let boc = parsed.bocatoma;
@@ -4153,7 +4154,8 @@ const COMISIONES = {
         //   2 = turnos largos cuentan en las semanas siguientes; Tiaparo: 15 días exactos con turnos largos primero.
         //   3 = pendientes en orden real de riego con su fecha; Tiaparo programa solo hasta la semana próxima.
         //   4 = los turnos que cruzan el domingo se parten: cada semana tiene solo su tramo (período, horas y volumen).
-        const HUARO_MOTOR_VERSION = 4;
+        //   5 = Yanacocha: 1 topo fijo por predio y datos institucionales del Excel.
+        const HUARO_MOTOR_VERSION = 5;
         function _huaroPatCfg() {
             let c = {};
             try { c = JSON.parse(localStorage.getItem(_huaroPrefijoStorage() + 'cfg')) || {}; } catch (e) { c = {}; }
