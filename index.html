@@ -4154,8 +4154,9 @@ const COMISIONES = {
         //   2 = turnos largos cuentan en las semanas siguientes; Tiaparo: 15 días exactos con turnos largos primero.
         //   3 = pendientes en orden real de riego con su fecha; Tiaparo programa solo hasta la semana próxima.
         //   4 = los turnos que cruzan el domingo se parten: cada semana tiene solo su tramo (período, horas y volumen).
-        //   5 = Yanacocha: 1 topo fijo por predio y datos institucionales del Excel.
-        const HUARO_MOTOR_VERSION = 5;
+        //   5 = Yanacocha: datos institucionales del Excel.
+        //   6 = Yanacocha: topos por área (0.33 ha/topo) × 7.5 h, 4 a la vez.
+        const HUARO_MOTOR_VERSION = 6;
         function _huaroPatCfg() {
             let c = {};
             try { c = JSON.parse(localStorage.getItem(_huaroPrefijoStorage() + 'cfg')) || {}; } catch (e) { c = {}; }

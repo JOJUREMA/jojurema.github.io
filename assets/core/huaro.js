@@ -112,8 +112,7 @@ const HUARO_PERFILES = {
         ala: 'ADMINISTRACION LOCAL DE AGUA CUSCO',
         prefijoStorage: 'yanacocha',
         horasPorTopo: 7.5, minInicio: 6 * 60, minFin: 17 * 60, refHorasPorTopo: 7.5,
-        cicloContinuo: true, simultaneos: 5, simultaneosReferencia: 5,
-        topoFijo: 1, // cada predio es 1 topo (7.5 h) sin importar su área
+        cicloContinuo: true, simultaneos: 4, simultaneosReferencia: 4, // los topos de cada predio salen de su área (0.33 ha por topo, al ¼); 7.5 h por topo
         frecuenciaDias: 25, frecuenciaCortaDias: 25, frecuenciaLargaDias: 25, limiteCortoDias: 25, maxDias: 25,
         ordenMayorPrimero: true, // cada predio vuelve a regar a los 25 días exactos: turnos largos primero
         programarHastaProximaSemana: true, // solo hasta el domingo de la semana que entra en vigencia
@@ -265,7 +264,7 @@ const HUARO_LICENCIA_YANACOCHA = {
     mensualM3: [0, 0, 0, 7003, 18604, 21227, 27726, 24423, 20259, 17445, 20259, 24529],
     riegosPorMes: 30 / 25, // riego cada 25 días
     aforoLs: {}, aforoFecha: '', mesesConAforo: [],
-    simultaneos: { 'SINGUNAPAMPA': 5 },
+    simultaneos: { 'SINGUNAPAMPA': 4 },
 };
 // Licencia del perfil activo (null en Huaro y Patacancha, que no usan modelo de licencia).
 function huaroLicenciaActual() {
@@ -553,7 +552,7 @@ function huaroParsearPadronYanacocha(filas2D) {
         else if (rot.indexOf('DERECHO DE USO') >= 0) inst.derecho = val;
     }
     const comite = inst.organizacion || HUARO_PERFILES.YANACOCHA.comiteNombre;
-    const topoFijo = HUARO_PERFILES.YANACOCHA.topoFijo;
+    const topoFijo = HUARO_PERFILES.YANACOCHA.topoFijo; // (no definido: los topos salen del área)
     const porCanal = new Map();
     for (let i = h + 1; i < filas.length; i++) {
         const f = filas[i] || [];
