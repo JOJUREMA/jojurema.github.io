@@ -97,6 +97,28 @@ const HUARO_PERFILES = {
         campanaMesIni: 3, campanaMesFin: 11, inicioPrimerLunes: true,
         modeloLicencia: true,
     },
+    // Comité de Usuarios de Agua YANACOCHA SINGUNAPAMPA HUAYOCCARI (bloque de riego Singunapampa, quebrada
+    // Lambranchayoc-Tincok, captación El Bosque) — Huayllabamba, Urubamba, Cusco. Licencia: R.D. N° 1243-2016-ANA/AAA XII.UV
+    // (181,474 m³/año, con caudal de la licencia mes por mes). Reglas del comité: 1 topo = 7–8 h (se usa 7.5), jornada de
+    // 06:00 a 17:00, cada predio vuelve a regar a los 25 días, campaña de julio a diciembre.
+    YANACOCHA: {
+        titulo: 'Yanacocha', archivoPadron: 'PADRON-PDA.xlsx', toposDesdeArea: 'cuarto',
+        junta: 'JUNTA DE USUARIOS DEL SECTOR HIDRAULICO MENOR MEDIO VILCANOTA MAPACHO',
+        subsector: 'SECTOR HIDRAULICO MENOR MEDIO VILCANOTA MAPACHO',
+        comisionNombre: 'SECTOR HIDRAULICO MENOR MEDIO VILCANOTA MAPACHO',
+        comiteNombre: 'COMITE DE USUARIOS DE AGUA YANACOCHA SINGUNAPAMPA HUAYOCCARI',
+        fuente: 'QUEBRADA LAMBRANCHAYOC - TINCOK',
+        aaa: 'AUTORIDAD ADMINISTRATIVA DEL AGUA URUBAMBA - VILCANOTA',
+        ala: 'ADMINISTRACION LOCAL DE AGUA CUSCO',
+        prefijoStorage: 'yanacocha',
+        horasPorTopo: 7.5, minInicio: 6 * 60, minFin: 17 * 60, refHorasPorTopo: 7.5,
+        cicloContinuo: true, simultaneos: 4, simultaneosReferencia: 4,
+        frecuenciaDias: 25, frecuenciaCortaDias: 25, frecuenciaLargaDias: 25, limiteCortoDias: 25, maxDias: 25,
+        ordenMayorPrimero: true, // cada predio vuelve a regar a los 25 días exactos: turnos largos primero
+        programarHastaProximaSemana: true, // solo hasta el domingo de la semana que entra en vigencia
+        campanaMesIni: 7, campanaMesFin: 12, inicioPrimerLunes: true,
+        modeloLicencia: true,
+    },
 };
 let HUARO_PERFIL_KEY = 'HUARO';
 // Comité cuyo anexo se está generando (Patacancha: cada comité de usuarios
@@ -223,18 +245,41 @@ const HUARO_LICENCIA_TIAPARO = {
     aforoLs: { 'RIORUNTUMAYO': 67.517, 'RIOHUAYTAMPO': 38.704 }, aforoFecha: '19/11/2026',
     mesesConAforo: [11], // meses en que se usa el caudal aforado en vez del volumen de la licencia (solo noviembre)
 };
+// ── YANACOCHA — licencia de uso de agua (R.D. N° 1243-2016-ANA/AAA XII.UV, 27/12/2016) ──
+// Bloque Singunapampa: 111 predios, 92 usuarios, 29.0404 ha bajo riego; 181,474 m³/año. La licencia trae el CAUDAL de cada mes
+// (l/s, continuo) y su volumen (m³): caudalMensualLs y mensualM3 (Ene…Dic; sin riego de enero a marzo). Con ese caudal se
+// programa: caudal por usuario = caudal de la licencia del mes ÷ usuarios que riegan a la vez.
+const HUARO_LICENCIA_YANACOCHA = {
+    resolucion: 'R.D. N° 1243-2016-ANA/AAA XII.UV', fecha: '27/12/2016',
+    areaHa: 29.0404, usuarios: 92, volumenAnualM3: 181474,
+    caudalMensualLs: [0, 0, 0, 2.70, 6.95, 8.19, 10.35, 9.12, 7.82, 6.51, 7.82, 9.16],
+    mensualM3: [0, 0, 0, 7003, 18604, 21227, 27726, 24423, 20259, 17445, 20259, 24529],
+    riegosPorMes: 30 / 25, // riego cada 25 días
+    aforoLs: {}, aforoFecha: '', mesesConAforo: [],
+    simultaneos: { 'SINGUNAPAMPA': 4 },
+};
+// Licencia del perfil activo (null en Huaro y Patacancha, que no usan modelo de licencia).
+function huaroLicenciaActual() {
+    return HUARO_PERFIL_KEY === 'TIAPARO' ? HUARO_LICENCIA_TIAPARO : (HUARO_PERFIL_KEY === 'YANACOCHA' ? HUARO_LICENCIA_YANACOCHA : null);
+}
 // Usuarios que riegan a la vez por defecto en cada fuente (7 h por topo, jornada de 12 h):
 //   · Runtumayo (94.25 topos): 5 → recorrido de 13 días, cada 15 (necesita hasta ~64 l/s ≤ aforo de 67.5).
 //   · Huaytampo (57 topos): 3 → recorrido de 14 días con los turnos largos primero (con el orden del padrón eran 16).
 const HUARO_SIMULTANEOS_TIAPARO = { 'RIORUNTUMAYO': 5, 'RIOHUAYTAMPO': 3 };
+HUARO_LICENCIA_TIAPARO.simultaneos = HUARO_SIMULTANEOS_TIAPARO;
 // Caudal (l/s) que recibe UN usuario en cada mes según la licencia: el volumen por hectárea del mes
 // (demanda mensual ÷ 40.35 ha) repartido en los riegos del mes, sobre las horas de un topo:
 //   q = (V_mes ÷ área_licencia) × ha_por_topo ÷ (riegos_por_mes × horas_por_topo × 3.6)
 // Así cada hectárea recibe exactamente el volumen de la licencia sin cambiar el tiempo por topo.
 // 'areaHa' = hectáreas entre las que se reparte el volumen: las del padrón actual (si pasan de las 40.35 ha de la
 // licencia, el volumen de la licencia se reparte entre todas y NO se programa más de lo permitido).
-function huaroCaudalLicenciaPorTurnoMensual(horasPorTopo, areaHa) {
-    const L = HUARO_LICENCIA_TIAPARO;
+// Con licencia de CAUDAL (Yanacocha): caudal del mes ÷ usuarios que riegan a la vez ('simultaneos').
+function huaroCaudalLicenciaPorTurnoMensual(horasPorTopo, areaHa, simultaneos) {
+    const L = huaroLicenciaActual() || HUARO_LICENCIA_TIAPARO;
+    if (L.caudalMensualLs) {
+        const n = Math.max(1, parseInt(simultaneos, 10) || 1);
+        return L.caudalMensualLs.map(c => c / n);
+    }
     const A = parseFloat(areaHa) > 0 ? parseFloat(areaHa) : L.areaHa;
     const h = parseFloat(horasPorTopo) > 0 ? parseFloat(horasPorTopo) : 7;
     return L.mensualM3.map(v => (v / A) * HUARO_HA_POR_TOPO / (L.riegosPorMes * h * 3.6));
@@ -463,6 +508,43 @@ function huaroParsearPadronHoja(filas2D, sheetName) {
 function huaroToposDesdeArea(areaHa) {
     const a = parseFloat(areaHa) || 0;
     return Math.max(0.25, Math.round((a / HUARO_HA_POR_TOPO) * 4) / 4);
+}
+
+// ── Parser del padrón de YANACOCHA (Formato A-2: relación de personas en proceso de formalización) ──
+// Una hoja con encabezados en una fila ("USUARIO", "Area bajo riego (ha)", "Canal de Derivación", "Fuente de Agua"…). Cada FILA es un
+// PREDIO y recibe su propio turno (un propietario con varios predios aparece varias veces). La bocatoma es el canal de derivación
+// (Singunapampa). Todo en MAYÚSCULAS. Devuelve [{ bocatoma, comite, usuarios:[{nOrden,nombre,apellidos,nombres,areaHa,topos,toposTexto,dni}] }].
+function huaroParsearPadronYanacocha(filas2D) {
+    const filas = Array.isArray(filas2D) ? filas2D : [];
+    const limpiar = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const norm = (v) => limpiar(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const numero = (v) => { if (typeof v === 'number') return v; const t = limpiar(v).replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN; };
+    // fila de encabezados: la que tiene "USUARIO" y "AREA BAJO RIEGO"
+    let h = -1;
+    for (let i = 0; i < Math.min(filas.length, 40) && h < 0; i++) {
+        const t = (filas[i] || []).map(norm);
+        if (t.indexOf('USUARIO') >= 0 && t.some(x => x.indexOf('AREA BAJO RIEGO') === 0)) h = i;
+    }
+    if (h < 0) return [];
+    const enc = filas[h].map(norm);
+    const col = (pred) => enc.findIndex(pred);
+    const cUsu = col(x => x === 'USUARIO'), cArea = col(x => x.indexOf('AREA BAJO RIEGO') === 0), cDoc = col(x => x === 'NO DOCUMENTO' || x === 'N DOCUMENTO' || x.indexOf('DOCUMENTO') >= 0 && x.indexOf('ID') < 0 && x !== 'DNI / RUC');
+    const cCanal = col(x => x.indexOf('CANAL DE DERIVACION') === 0), cFuente = col(x => x.indexOf('FUENTE DE AGUA') === 0);
+    const comite = HUARO_PERFILES.YANACOCHA.comiteNombre;
+    const porCanal = new Map();
+    for (let i = h + 1; i < filas.length; i++) {
+        const f = filas[i] || [];
+        const nombre = limpiar(f[cUsu]), area = numero(f[cArea]);
+        if (!nombre || !isFinite(area) || area <= 0) continue; // fila de total o vacía
+        const canal = norm(f[cCanal] || f[cFuente] || 'BOCATOMA') || 'BOCATOMA';
+        if (!porCanal.has(canal)) porCanal.set(canal, []);
+        const lista = porCanal.get(canal);
+        lista.push({ nOrden: lista.length + 1, nombre: nombre.toUpperCase(), apellidos: nombre.toUpperCase(), nombres: '',
+            areaHa: Math.round(area * 10000) / 10000, topos: huaroToposDesdeArea(area), toposTexto: '', dni: limpiar(f[cDoc]) });
+    }
+    const out = [];
+    porCanal.forEach((usuarios, boc) => out.push({ bocatoma: boc, comite, usuarios }));
+    return out;
 }
 
 // ── Parser del padrón de TIAPARO ──
@@ -1383,7 +1465,7 @@ if (typeof window !== 'undefined') {
         get HUARO_JUNTA() { return HUARO_JUNTA; }, get HUARO_SUBSECTOR() { return HUARO_SUBSECTOR; },
         get HUARO_COMISION_NOMBRE() { return HUARO_COMISION_NOMBRE; }, get HUARO_FUENTE() { return HUARO_FUENTE; },
         get HUARO_AAA() { return HUARO_AAA; }, get HUARO_ALA() { return HUARO_ALA; },
-        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, HUARO_LICENCIA_TIAPARO, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
+        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
         huaroDiasRiegoDefault, huaroNormalizarDiasRiego, huaroResumenDiasRiego,
         HUARO_DIAS_NOMBRE, HUARO_DIAS_ABREV,
         huaroProgramarBocatoma, huaroLunesDeLaSemana,
@@ -1396,7 +1478,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         HUARO_HA_POR_TOPO, HUARO_H_POR_TOPO, HUARO_DIAS_SEMANA,
         HUARO_JUNTA, HUARO_SUBSECTOR, HUARO_COMISION_NOMBRE, HUARO_FUENTE, HUARO_AAA, HUARO_ALA,
-        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, HUARO_LICENCIA_TIAPARO, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
+        HUARO_VENTANA_PATACANCHA, HUARO_SIMULTANEOS_PATACANCHA, huaroCaudalReferenciaHuaro, huaroSetComiteActivo, huaroComiteActivo, huaroSubsectorTexto, huaroParsearTopos, huaroParsearPadronHoja, huaroParsearPadronPatacancha, huaroParsearPadronTiaparo, huaroParsearPadronYanacocha, HUARO_LICENCIA_TIAPARO, HUARO_LICENCIA_YANACOCHA, huaroLicenciaActual, HUARO_SIMULTANEOS_TIAPARO, huaroCaudalLicenciaPorTurnoMensual, huaroCronogramaCampana, HUARO_CAUDAL_ESQUEMA_PATACANCHA, huaroToposDesdeArea, huaroAplicarPerfil, huaroPerfilActual, HUARO_PERFILES, huaroClaveUsuario, huaroMasaDeAgua, huaroNormNombre, HUARO_MASA_AGUA, huaroCanalBocatoma, HUARO_CANAL_BOCATOMA,
         huaroDiasRiegoDefault, huaroNormalizarDiasRiego, huaroResumenDiasRiego, HUARO_MIN_INICIO_DIA, HUARO_MIN_FIN_DIA,
         HUARO_DIAS_NOMBRE, HUARO_DIAS_ABREV,
         huaroProgramarBocatoma, huaroLunesDeLaSemana,

@@ -1248,6 +1248,9 @@
                     <button onclick="seleccionarComision('TIAPARO')" class="btn-comision" style="background:linear-gradient(135deg, #2b6f9e 0%, #17405f 100%);">
                         🌊 Comité de Usuarios Tiaparo — Huaytampo y Runtumayo (Ollantaytambo)
                     </button>
+                    <button onclick="seleccionarComision('YANACOCHA')" class="btn-comision" style="background:linear-gradient(135deg, #7a6a2b 0%, #4a3f14 100%);">
+                        🏞️ Comité de Usuarios Yanacocha Singunapampa Huayoccari (Huayllabamba)
+                    </button>
                 </div>
             </div>
         </div>
@@ -1933,6 +1936,19 @@ const COMISIONES = {
         colorBtnHover: "#17405f",
         colorStatCard: "linear-gradient(135deg, #5b9bc4 0%, #2b6f9e 100%)",
     },
+    // Comité de Usuarios de Agua Yanacocha Singunapampa Huayoccari (bloque Singunapampa, quebrada Lambranchayoc-Tincok),
+    // Huayllabamba, Urubamba (Cusco). Mismo motor por topos (assets/core/huaro.js, perfil 'YANACOCHA'); caudal de la
+    // licencia R.D. 1243-2016-ANA/AAA XII.UV mes por mes.
+    YANACOCHA: {
+        nombre: "COMITÉ DE USUARIOS DE AGUA YANACOCHA SINGUNAPAMPA HUAYOCCARI",
+        unidad: "Junta de Usuarios del Sector Hidráulico Menor Medio Vilcanota Mapacho",
+        logo: null,
+        colorHeader: "linear-gradient(135deg, #7a6a2b 0%, #4a3f14 100%)",
+        colorBg: "linear-gradient(135deg, #b9a85a 0%, #7a6a2b 100%)",
+        colorBtn: "#7a6a2b",
+        colorBtnHover: "#4a3f14",
+        colorStatCard: "linear-gradient(135deg, #b9a85a 0%, #7a6a2b 100%)",
+    },
 };
 
 
@@ -2177,7 +2193,7 @@ const COMISIONES = {
             iniciarLatidoPresencia(key);
 
             // HUARO: modelo por topos, flujo propio (assets/core/huaro.js).
-            if (key === 'HUARO' || key === 'PATACANCHA' || key === 'TIAPARO') activarModoHuaro(key);
+            if (key === 'HUARO' || key === 'PATACANCHA' || key === 'TIAPARO' || key === 'YANACOCHA') activarModoHuaro(key);
             else desactivarModoHuaro();
 
             // CIENEGUILLO: barra lateral simplificada (ver _aplicarModoCieneguilloSidebar).
@@ -3613,8 +3629,8 @@ const COMISIONES = {
             if (_huaroOrden.length) renderPanelHuaro();
             else {
                 const ca = document.getElementById('contentArea');
-                if (ca) ca.innerHTML = '<div class="welcome-screen"><div class="welcome-icon">' + (key === 'PATACANCHA' ? '🏔️' : key === 'TIAPARO' ? '🌊' : '🌾') + '</div>'
-                    + '<h2>' + (key === 'PATACANCHA' ? 'Comisión de Usuarios — Quebrada Patacancha · Yuracmayu · Ollantaytambo' : key === 'TIAPARO' ? 'Comité de Usuarios Tiaparo — Microcuencas Huaytampo y Runtumayo · Ollantaytambo' : 'Comisión de Regantes de Huaro') + '</h2>'
+                if (ca) ca.innerHTML = '<div class="welcome-screen"><div class="welcome-icon">' + (key === 'PATACANCHA' ? '🏔️' : key === 'TIAPARO' ? '🌊' : key === 'YANACOCHA' ? '🏞️' : '🌾') + '</div>'
+                    + '<h2>' + (key === 'PATACANCHA' ? 'Comisión de Usuarios — Quebrada Patacancha · Yuracmayu · Ollantaytambo' : key === 'TIAPARO' ? 'Comité de Usuarios Tiaparo — Microcuencas Huaytampo y Runtumayo · Ollantaytambo' : key === 'YANACOCHA' ? 'Comité de Usuarios de Agua Yanacocha Singunapampa Huayoccari · Huayllabamba' : 'Comisión de Regantes de Huaro') + '</h2>'
                     + '<p>Carga el padrón <strong>' + escapeHtml(perfil.archivoPadron) + '</strong> para programar el PDA por topos<br>'
                     + 'y generar los Anexos G-2, G-3 y G-4.</p></div>';
             }
@@ -3693,12 +3709,18 @@ const COMISIONES = {
             window._huaroComitePorBoc = {};
             const esPatacancha = _huaroEsPat();
             const esTiaparo = window._huaroPerfilKey === 'TIAPARO';
-            (esTiaparo ? [(workbook.SheetNames || [])[0]] : (workbook.SheetNames || [])).forEach(sn => {
+            const esYanacocha = window._huaroPerfilKey === 'YANACOCHA';
+            // Tiaparo: la primera hoja. Yanacocha: la hoja "Formato A2" (el libro trae además un "Catalogo" de códigos).
+            const hojasLeer = esYanacocha ? [(workbook.SheetNames || []).find(n => /formato\s*a-?2/i.test(n)) || (workbook.SheetNames || [])[0]]
+                : esTiaparo ? [(workbook.SheetNames || [])[0]] : (workbook.SheetNames || []);
+            hojasLeer.forEach(sn => {
                 const data = XLSX.utils.sheet_to_json(workbook.Sheets[sn], { header: 1 });
                 if (!data || data.length < 3) return;
                 // Huaro: una hoja = una bocatoma. Patacancha: una hoja = un comité
                 // con VARIAS bocatomas ("BOCATOMA …" separa cada una).
-                const parsedLista = esTiaparo
+                const parsedLista = esYanacocha
+                    ? HuaroCore.huaroParsearPadronYanacocha(data)
+                    : esTiaparo
                     ? HuaroCore.huaroParsearPadronTiaparo(data)
                     : esPatacancha
                         ? HuaroCore.huaroParsearPadronPatacancha(data, sn)
@@ -3719,8 +3741,8 @@ const COMISIONES = {
             btnLimpiar.disabled = false;
             window._huaroAutoMsg = '';
             if (esPatacancha) _huaroPatMigrar();
-            if (esPatacancha || esTiaparo) _huaroPatMostrarMesMarcado();
-            if (esPatacancha || esTiaparo) {
+            if (_huaroEsPat()) _huaroPatMostrarMesMarcado();
+            if (_huaroEsPat()) {
                 const cv = _huaroPatCfg();
                 if (cv.motorV !== HUARO_MOTOR_VERSION) {
                     if (_huaroPatAuto()) {
@@ -3732,7 +3754,7 @@ const COMISIONES = {
                     const c2 = _huaroPatCfg(); c2.motorV = HUARO_MOTOR_VERSION; _huaroPatGuardarCfg(c2);
                 }
             }
-            if (esPatacancha || esTiaparo) { const msgMig = window._huaroAutoMsg; _huaroPatAutoProgramarComite(_huaroComiteActivo()); if (msgMig && window._huaroAutoMsg !== msgMig) window._huaroAutoMsg = msgMig + (window._huaroAutoMsg ? '  ' + window._huaroAutoMsg : ''); }
+            if (_huaroEsPat()) { const msgMig = window._huaroAutoMsg; _huaroPatAutoProgramarComite(_huaroComiteActivo()); if (msgMig && window._huaroAutoMsg !== msgMig) window._huaroAutoMsg = msgMig + (window._huaroAutoMsg ? '  ' + window._huaroAutoMsg : ''); }
             renderPanelHuaro();
         }
 
@@ -4002,8 +4024,10 @@ const COMISIONES = {
         // días/horas actuales — NO persiste nada. Se programan TODOS los usuarios
         // (menos los excluidos); el volumen depende del caudal y los días/horas.
         // ══ Perfiles que usan el motor de CAMPAÑA con ciclos continuos (Patacancha y Tiaparo) ══
-        function _huaroEsPat() { return window._huaroPerfilKey === 'PATACANCHA' || window._huaroPerfilKey === 'TIAPARO'; }
+        function _huaroEsPat() { return ['PATACANCHA', 'TIAPARO', 'YANACOCHA'].indexOf(window._huaroPerfilKey) >= 0; }
         function _huaroEsTiaparo() { return window._huaroPerfilKey === 'TIAPARO'; }
+        // Perfiles con licencia de uso de agua (caudal por usuario según la licencia): Tiaparo y Yanacocha.
+        function _huaroModeloLicencia() { return !!(window.HuaroCore && HuaroCore.huaroPerfilActual().modeloLicencia); }
         // Inicio de campaña por defecto: el 1° del primer mes (Tiaparo: el primer lunes de marzo, el mes de la R.D.).
         function _huaroPatInicioDefecto(anio, perfil) {
             const mm = String(perfil.campanaMesIni).padStart(2, '0');
@@ -4019,18 +4043,18 @@ const COMISIONES = {
             if (p.ordenMayorPrimero) o.mayorPrimero = true;
             return o;
         }
-        // TIAPARO: parámetros efectivos de una fuente (bocatoma). El caudal por usuario depende del mes:
-        //   · meses de la licencia (marzo–octubre): sale del VOLUMEN de la licencia de ese mes (R.D. 310-2014);
-        //   · meses con aforo (noviembre, ver HUARO_LICENCIA_TIAPARO.mesesConAforo): caudal AFORADO de la fuente
-        //     (editable, por si hay un aforo nuevo) ÷ usuarios que riegan a la vez.
-        // El tiempo por topo es la regla de la comunidad (7 h), no cambia con el caudal.
+        // Parámetros efectivos de una fuente (bocatoma) en los perfiles CON LICENCIA (Tiaparo, Yanacocha). El caudal por usuario depende del mes:
+        //   · licencia con VOLUMEN (Tiaparo): sale del volumen de la licencia de ese mes;
+        //   · licencia con CAUDAL (Yanacocha): el caudal de la licencia del mes ÷ usuarios que riegan a la vez;
+        //   · meses con aforo (Tiaparo, noviembre): caudal AFORADO de la fuente (editable) ÷ usuarios a la vez.
+        // El tiempo por topo es la regla de la comunidad (Tiaparo 7 h, Yanacocha 7.5 h), no cambia con el caudal.
         function _huaroPatBocLicencia(boc, referenciaISO, o, cfg, perfil) {
-            const L = HuaroCore.HUARO_LICENCIA_TIAPARO;
+            const L = HuaroCore.huaroLicenciaActual();
             const norm = HuaroCore.huaroNormNombre(boc);
             const ref = referenciaISO || _huaroSemanaSeleccionada();
             const anio = parseInt(ref.slice(0, 4), 10), mes = parseInt(ref.slice(5, 7), 10);
             const hIni = _huaroMinDeHHMM(o.horaIni), hFin = _huaroMinDeHHMM(o.horaFin);
-            const simDef = (HuaroCore.HUARO_SIMULTANEOS_TIAPARO || {})[norm] || perfil.simultaneos || 2;
+            const simDef = (L.simultaneos || {})[norm] || perfil.simultaneos || 2;
             const simultaneos = Math.max(1, parseInt(o.simultaneos != null ? o.simultaneos : cfg.simultaneos[boc], 10) || simDef);
             const horasManual = parseFloat(o.horasTopo) > 0;
             const horasPorTopo = horasManual ? parseFloat(o.horasTopo) : perfil.horasPorTopo;
@@ -4038,41 +4062,46 @@ const COMISIONES = {
             const caudalEditado = o.caudal != null && o.caudal !== '' && isFinite(parseFloat(o.caudal)) && parseFloat(o.caudal) > 0;
             const caudalAforo = caudalEditado ? parseFloat(o.caudal) : (aforo || 0);
             const qAforo = caudalAforo > 0 ? caudalAforo / simultaneos : 0;
-            // El volumen de la licencia se reparte entre TODAS las hectáreas del padrón (las dos fuentes).
+            // El volumen de la licencia se reparte entre TODAS las hectáreas del padrón (solo para licencias con volumen).
             const areaPadronHa = _huaroOrden.reduce((s, b2) => s + (_huaroPadron[b2] || []).reduce((a, u) => a + (u.areaHa || 0), 0), 0) || L.areaHa;
-            const qMensual = HuaroCore.huaroCaudalLicenciaPorTurnoMensual(horasPorTopo, areaPadronHa);
+            const qMensual = HuaroCore.huaroCaudalLicenciaPorTurnoMensual(horasPorTopo, areaPadronHa, simultaneos);
             (L.mesesConAforo || []).forEach(m => { qMensual[m - 1] = qAforo; });
             const qLicMax = Math.max.apply(null, qMensual.filter((q, i) => (L.mesesConAforo || []).indexOf(i + 1) < 0));
-            const qRef = qMensual[mes - 1] > 0 ? qMensual[mes - 1] : Math.max.apply(null, qMensual); // mes sin demanda (dic-feb)
+            const qRef = qMensual[mes - 1] > 0 ? qMensual[mes - 1] : Math.max.apply(null, qMensual); // mes sin demanda: se muestra el pico
             return {
                 caudal: simultaneos * qRef, caudalAforo, caudalEditado,
                 inicio: o.inicio || cfg.inicio[anio] || _huaroPatInicioDefecto(anio, perfil),
                 horaIniMin: hIni != null ? hIni : perfil.minInicio, horaFinMin: hFin != null ? hFin : perfil.minFin,
                 simultaneos, horasPorTopo, horasPorTopoEditado: horasManual, horasAuto: perfil.horasPorTopo,
                 qUsuario: qRef, caudalPorTurno: qRef, refQ: 0, refH: perfil.horasPorTopo,
-                licencia: true, qMensual, areaPadronHa, qAforo, caudalPicoLicLs: simultaneos * qLicMax, aforoLs: aforo,
+                licencia: true, tipoCaudal: !!L.caudalMensualLs, qMensual, areaPadronHa, qAforo, caudalPicoLicLs: simultaneos * qLicMax, aforoLs: aforo,
             };
         }
-        // Celda "Caudal" de la tabla de parámetros. En Tiaparo el campo es el caudal AFORADO (se usa en noviembre); debajo
-        // se ve cómo queda por usuario y el pico de los meses con licencia (y si pasa del aforo).
+        // Celda "Caudal" de la tabla de parámetros. Con licencia de volumen y aforo (Tiaparo) el campo es el caudal AFORADO (se usa en los
+        // meses con aforo); con licencia de caudal (Yanacocha) es de solo lectura: el caudal de la licencia del mes ÷ usuarios a la vez.
         function _huaroPatCeldaCaudal(b, p, inp, q) {
             if (!p.licencia) {
                 return `<td style="text-align:center;"><input type="number" min="0" step="0.1" value="${p.caudal || ''}" style="${inp}width:70px;text-align:right;" onchange="huaroPatBocCfg('${q(b)}','caudal',this.value)"> ${p.caudalEditado ? '<span title="Editado (el del esquema era distinto)">✎</span>' : ''}</td>`;
             }
-            const L = HuaroCore.HUARO_LICENCIA_TIAPARO;
+            const f3 = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+            if (p.tipoCaudal) {
+                return `<td style="text-align:center;font-size:12px;"><b>${f3(p.caudal)}</b> l/s<div style="font-size:10px;color:#6b7280;" title="Caudal de la licencia del mes ÷ usuarios que riegan a la vez">licencia ÷ ${p.simultaneos} = ${f3(p.qUsuario)} l/s c/u</div></td>`;
+            }
+            const L = HuaroCore.huaroLicenciaActual();
             const meses = (L.mesesConAforo || []).map(m => _HUARO_MESES_CORTO[m]).join(', ');
             const sobra = p.aforoLs && p.caudalPicoLicLs > p.caudalAforo + 1e-9;
             return `<td style="text-align:center;font-size:12px;"><input type="number" min="0" step="0.001" value="${p.caudalAforo || ''}" style="${inp}width:70px;text-align:right;" onchange="huaroPatBocCfg('${q(b)}','caudal',this.value)" title="Caudal aforado (${L.aforoFecha}); se usa en ${meses}"> ${p.caudalEditado ? `<a href="javascript:void(0)" style="font-size:10px;" title="Volver al caudal aforado (${p.aforoLs} l/s)" onclick="huaroPatBocCfg('${q(b)}','caudal','')">↺ aforo</a>` : '<span style="font-size:10px;color:#1f6b3a;">aforo</span>'}`
                 + `<div style="font-size:10px;color:#6b7280;">${meses}: ÷ ${p.simultaneos} = ${p.qAforo.toFixed(2)} l/s c/u</div>`
                 + `<div style="font-size:10px;color:${sobra ? '#b26a00' : '#6b7280'};${sobra ? 'font-weight:700;' : ''}" title="En los meses con licencia el caudal de la fuente llega hasta ${p.caudalPicoLicLs.toFixed(1)} l/s; el aforo es ${p.caudalAforo} l/s.">licencia: hasta ${p.caudalPicoLicLs.toFixed(1)} l/s${sobra ? ' ⚠' : ''}</div></td>`;
         }
-        // TIAPARO: cuadro por mes — de dónde sale el caudal (licencia o aforo), caudal por usuario y por fuente, y control del
-        // volumen programado contra la licencia (R.D. 310-2014).
+        // Cuadro por mes: de dónde sale el caudal (licencia o aforo), caudal por usuario y por fuente, y control del volumen programado
+        // contra la licencia.
         function _huaroPatLicenciaHtml(bocs, semanaISO) {
-            if (!_huaroEsTiaparo() || !bocs.length) return '';
-            const L = HuaroCore.HUARO_LICENCIA_TIAPARO, perfil = HuaroCore.huaroPerfilActual();
+            if (!_huaroModeloLicencia() || !bocs.length) return '';
+            const L = HuaroCore.huaroLicenciaActual(), perfil = HuaroCore.huaroPerfilActual();
             const fmt = (n, d) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
             const ps = bocs.map(b => ({ b, p: _huaroPatBoc(b, semanaISO) }));
+            const tipoCaudal = ps[0].p.tipoCaudal;
             const prog = new Array(12).fill(0); // volumen programado por mes (suma de cada turno de la campaña)
             ps.forEach(({ b, p }) => {
                 try {
@@ -4081,31 +4110,34 @@ const COMISIONES = {
                 } catch (e) { /* sin cronograma */ }
             });
             const conAforo = m => (L.mesesConAforo || []).indexOf(m) >= 0;
-            const qm = ps[0].p.qMensual, A = ps[0].p.areaPadronHa;
             let filas = '', totL = 0, totP = 0;
             for (let m = perfil.campanaMesIni; m <= perfil.campanaMesFin; m++) {
                 const v = L.mensualM3[m - 1], pv = prog[m - 1];
                 totL += v; totP += pv;
                 const pct = v > 0 ? pv / v * 100 : 0;
-                filas += `<tr><td style="text-align:left;">${_HUARO_MESES[m - 1]}</td><td>${conAforo(m) ? '<b>aforo</b>' : 'licencia'}</td><td style="text-align:right;">${fmt(v, 2)}</td><td style="text-align:right;">${fmt(ps[0].p.qMensual[m - 1], 2)}</td>`
-                    + ps.map(({ p }) => `<td style="text-align:right;">${fmt(p.qMensual[m - 1] * p.simultaneos, 1)}</td>`).join('')
+                filas += `<tr><td style="text-align:left;">${_HUARO_MESES[m - 1]}</td><td>${conAforo(m) ? '<b>aforo</b>' : 'licencia'}</td><td style="text-align:right;">${fmt(v, 2)}</td>`
+                    + (tipoCaudal ? `<td style="text-align:right;">${fmt(L.caudalMensualLs[m - 1], 3)}</td>` : '')
+                    + `<td style="text-align:right;">${fmt(ps[0].p.qMensual[m - 1], 3)}</td>`
+                    + ps.map(({ p }) => `<td style="text-align:right;">${fmt(p.qMensual[m - 1] * p.simultaneos, 3)}</td>`).join('')
                     + `<td style="text-align:right;">${fmt(pv, 2)}</td><td style="text-align:right;${pct > 100.5 ? 'color:#b26a00;font-weight:700;' : ''}">${pv > 0 ? fmt(pct, 1) + ' %' : '—'}</td></tr>`;
             }
             const meses = (L.mesesConAforo || []).map(m => _HUARO_MESES[m - 1]).join(', ');
             const lineasAforo = ps.map(({ b, p }) => `${escapeHtml(b)}: ${fmt(p.caudalAforo, 3)} l/s ÷ ${p.simultaneos} a la vez = ${fmt(p.qAforo, 2)} l/s por usuario`).join(' · ');
-            const avisos = ps.filter(({ p }) => p.aforoLs && p.caudalPicoLicLs > p.caudalAforo + 1e-9)
+            const avisos = tipoCaudal ? '' : ps.filter(({ p }) => p.aforoLs && p.caudalPicoLicLs > p.caudalAforo + 1e-9)
                 .map(({ b, p }) => `${escapeHtml(b)}: con ${p.simultaneos} a la vez la licencia llega a ${p.caudalPicoLicLs.toFixed(1)} l/s y el aforo es ${p.caudalAforo} l/s`).join(' · ');
+            const horasDia = (perfil.minFin - perfil.minInicio) / 60;
+            const intro = tipoCaudal
+                ? `<b>Caudal por mes:</b> es el <b>caudal de la licencia</b> de cada mes (${escapeHtml(L.resolucion)}, ${L.fecha}: ${fmt(L.volumenAnualM3, 0)} m³/año para ${L.areaHa} ha, ${L.usuarios} usuarios) dividido entre los usuarios que riegan a la vez. La licencia es caudal continuo de 24 h y el riego es de ${horasDia} h al día, por eso el volumen programado puede quedar por debajo del licenciado.`
+                : `<b>Caudal por mes:</b> de marzo a octubre sale del <b>volumen de la licencia</b> de cada mes (${escapeHtml(L.resolucion)}, ${L.fecha}: ${fmt(L.volumenAnualM3, 2)} m³/año para ${L.areaHa} ha; el padrón tiene ${fmt(ps[0].p.areaPadronHa, 2)} ha, así que ese volumen se reparte entre todas): m³/ha del mes ÷ ${L.riegosPorMes} riegos al mes, sobre las ${perfil.horasPorTopo} h de un topo. En <b>${meses}</b> se usa el <b>caudal aforado</b> (${L.aforoFecha}) dividido entre los usuarios que riegan a la vez: ${lineasAforo}.`;
             return `
                     <div class="huaro-mini" style="margin:4px 0 8px;">
-                        <b>Caudal por mes:</b> de marzo a octubre sale del <b>volumen de la licencia</b> de cada mes (${escapeHtml(L.resolucion)}, ${L.fecha}: ${fmt(L.volumenAnualM3, 2)} m³/año para ${L.areaHa} ha; el padrón tiene ${fmt(A, 2)} ha, así que ese volumen se reparte entre todas):
-                        m³/ha del mes ÷ 2 riegos al mes, sobre las ${perfil.horasPorTopo} h de un topo. En <b>${meses}</b> se usa el <b>caudal aforado</b> (${L.aforoFecha}) dividido entre los usuarios que riegan a la vez: ${lineasAforo}.
-                        El riego se repite cada 15 días.
+                        ${intro} El tiempo por topo es de ${perfil.horasPorTopo} h y el riego se repite cada ${perfil.frecuenciaLargaDias} días.
                         ${avisos ? `<div style="margin-top:4px;color:#b26a00;font-weight:700;">⚠ ${avisos}.</div>` : ''}
                     </div>
                     <div style="overflow-x:auto;margin-bottom:8px;">
                     <table class="huaro-tabla">
-                        <thead><tr><th style="text-align:left;">Mes</th><th>Caudal según</th><th>Licencia (m³)</th><th>Caudal por usuario (l/s)</th>${ps.map(({ b, p }) => `<th>${escapeHtml(b)} (l/s)<br><span style="font-weight:400;font-size:10px;">${p.simultaneos} a la vez</span></th>`).join('')}<th>Programado (m³)</th><th>% de la licencia</th></tr></thead>
-                        <tbody>${filas}<tr style="font-weight:700;background:#f3ede6;"><td style="text-align:left;">TOTAL</td><td></td><td style="text-align:right;">${fmt(totL, 2)}</td><td colspan="${1 + ps.length}"></td><td style="text-align:right;">${fmt(totP, 2)}</td><td style="text-align:right;">${totL > 0 ? fmt(totP / totL * 100, 1) + ' %' : ''}</td></tr></tbody>
+                        <thead><tr><th style="text-align:left;">Mes</th><th>Caudal según</th><th>Licencia (m³)</th>${tipoCaudal ? '<th>Caudal licencia (l/s)</th>' : ''}<th>Caudal por usuario (l/s)</th>${ps.map(({ b, p }) => `<th>${escapeHtml(b)} (l/s)<br><span style="font-weight:400;font-size:10px;">${p.simultaneos} a la vez</span></th>`).join('')}<th>Programado (m³)</th><th>% de la licencia</th></tr></thead>
+                        <tbody>${filas}<tr style="font-weight:700;background:#f3ede6;"><td style="text-align:left;">TOTAL</td><td></td><td style="text-align:right;">${fmt(totL, 2)}</td><td colspan="${(tipoCaudal ? 2 : 1) + ps.length}"></td><td style="text-align:right;">${fmt(totP, 2)}</td><td style="text-align:right;">${totL > 0 ? fmt(totP / totL * 100, 1) + ' %' : ''}</td></tr></tbody>
                     </table>
                     </div>`;
         }
@@ -4319,7 +4351,7 @@ const COMISIONES = {
                                     <span>Hora de término</span>
                                     <input type="time" id="huaroPatHFin" value="${hh(p.horaFinMin)}" step="900" onchange="huaroPatCfgCambio('HFin')" class="huaro-sel" style="${inpStyle}">
                                     <span>Se repite</span>
-                                    <span style="font-size:11px;line-height:1.3;">${_huaroEsTiaparo() ? 'cada <b>15 días</b> (si el recorrido de todos dura más, se alarga)' : 'cada <b>8 días</b> si el recorrido de todos dura hasta 7; si dura más, cada <b>15</b>'}</span>
+                                    <span style="font-size:11px;line-height:1.3;">${_huaroModeloLicencia() ? 'cada <b>' + HuaroCore.huaroPerfilActual().frecuenciaLargaDias + ' días</b> (si el recorrido de todos dura más, se alarga)' : 'cada <b>8 días</b> si el recorrido de todos dura hasta 7; si dura más, cada <b>15</b>'}</span>
                                     <span>Riegan a la vez</span>
                                     <span><input type="number" id="huaroPatSimul" value="${p.simultaneos}" min="1" max="60" step="1" onchange="huaroPatCfgCambio('Simul')" class="huaro-sel" style="${inpStyle}width:62px;"> usuarios</span>
                                 </div>
@@ -4599,7 +4631,7 @@ const COMISIONES = {
                 <div class="huaro-card">
                     <label style="font-weight:700;font-size:13px;">⚙️ Parámetros por bocatoma del comité (editables)</label>
                     ${_huaroPatLicenciaHtml(bocs, semanaISO)}
-                    <div class="huaro-mini" style="margin:4px 0 8px;${_huaroEsTiaparo() ? 'display:none;' : ''}">Caudal (l/s), día y hora de inicio, hora de término de cada día, horas por topo y cuántos usuarios riegan a la vez. <b>En modo automático cada cambio re-programa solo esa bocatoma</b> (días de riego y usuarios de cada semana); en manual, pulsa "Programar". Se guarda en este navegador. El caudal precargado es el del esquema hidráulico.<br>
+                    <div class="huaro-mini" style="margin:4px 0 8px;${_huaroModeloLicencia() ? 'display:none;' : ''}">Caudal (l/s), día y hora de inicio, hora de término de cada día, horas por topo y cuántos usuarios riegan a la vez. <b>En modo automático cada cambio re-programa solo esa bocatoma</b> (días de riego y usuarios de cada semana); en manual, pulsa "Programar". Se guarda en este navegador. El caudal precargado es el del esquema hidráulico.<br>
                         <b>Tiempo de riego proporcional al caudal:</b> tomando Huaro como base (1.5 h por topo = 4.55 h/ha con <input type="number" min="0.1" step="0.1" value="${+_huaroPatBoc(bocs[0], semanaISO).refQ.toFixed(2)}" style="${inp}width:64px;" onchange="huaroPatRefQ(this.value)" title="Caudal por usuario de referencia en Huaro (promedio de sus bocatomas)"> l/s por usuario), en cada bocatoma las horas por topo = 1.5 × referencia ÷ (caudal ÷ usuarios a la vez). A más caudal por usuario, menos horas; mismo volumen por hectárea. Si escribes "Horas/topo" a mano, esa cifra manda (↺ auto la deja otra vez automática).</div>
                     <div style="overflow-x:auto;">
                     <table class="huaro-tabla">
@@ -4924,9 +4956,9 @@ const COMISIONES = {
 
             ca.innerHTML = `
             <div id="panelHuaro">
-                <h2>${window._huaroPerfilKey === 'PATACANCHA' ? '🏔️ PDA — Sub Sector Hidráulico Quebrada Patacancha · Yuracmayu · Ollantaytambo' : window._huaroPerfilKey === 'TIAPARO' ? '🌊 PDA — Comité de Usuarios Tiaparo · Comisión de Usuarios de Agua de las Microcuencas Huaytampo y Runtumayo' : '🌾 PDA — Comisión de Regantes de Huaro'}</h2>
-                ${_huaroEsTiaparo() ? '<p class="huaro-mini" style="margin-top:0;">Tiaparo: modelo por topos · 1 topo = ' + HuaroCore.HUARO_HA_POR_TOPO + ' ha · turno = n° topos × ' + HuaroCore.huaroPerfilActual().horasPorTopo + ' h · las dos fuentes (Runtumayo y Huaytampo) riegan a la vez · cada usuario vuelve a regar cada 15 días · jornada de 06:00 a 18:00 · campaña de marzo a noviembre, programada desde su inicio hasta la semana en curso. El caudal sale del volumen de la licencia (R.D. 310-2014).</p>' : ''}
-                <p class="huaro-mini" style="margin-top:0;${_huaroEsTiaparo() ? 'display:none;' : ''}">Modelo por topos · 1 topo = ${HuaroCore.HUARO_HA_POR_TOPO} ha · turno = n° topos × ${_huaroEsPat() ? 'horas por topo (proporcional al caudal por usuario)' : HuaroCore.HUARO_H_POR_TOPO + ' h'} · se programa una bocatoma a la vez.${_huaroEsPat() ? ' Riego de ' + HuaroCore.huaroPerfilActual().minInicio / 60 + ':00 a ' + HuaroCore.huaroPerfilActual().minFin / 60 + ':00, varios usuarios a la vez por bocatoma, repitiendo cada N días; la campaña (jun–nov) se programa de una vez desde su inicio hasta la fecha.' : ''}</p>
+                <h2>${window._huaroPerfilKey === 'PATACANCHA' ? '🏔️ PDA — Sub Sector Hidráulico Quebrada Patacancha · Yuracmayu · Ollantaytambo' : window._huaroPerfilKey === 'TIAPARO' ? '🌊 PDA — Comité de Usuarios Tiaparo · Comisión de Usuarios de Agua de las Microcuencas Huaytampo y Runtumayo' : window._huaroPerfilKey === 'YANACOCHA' ? '🏞️ PDA — Comité de Usuarios de Agua Yanacocha Singunapampa Huayoccari · Huayllabamba' : '🌾 PDA — Comisión de Regantes de Huaro'}</h2>
+                ${_huaroModeloLicencia() ? (() => { const P = HuaroCore.huaroPerfilActual(), hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); return '<p class="huaro-mini" style="margin-top:0;">' + P.titulo + ': modelo por topos · 1 topo = ' + HuaroCore.HUARO_HA_POR_TOPO + ' ha · turno = n° topos × ' + P.horasPorTopo + ' h · cada usuario vuelve a regar cada ' + P.frecuenciaLargaDias + ' días · jornada de ' + hh(P.minInicio) + ' a ' + hh(P.minFin) + ' · campaña de ' + _HUARO_MESES[P.campanaMesIni - 1].toLowerCase() + ' a ' + _HUARO_MESES[P.campanaMesFin - 1].toLowerCase() + ', programada desde su inicio hasta la semana que entra en vigencia. El caudal sale de la licencia (' + HuaroCore.huaroLicenciaActual().resolucion + ').</p>'; })() : ''}
+                <p class="huaro-mini" style="margin-top:0;${_huaroModeloLicencia() ? 'display:none;' : ''}">Modelo por topos · 1 topo = ${HuaroCore.HUARO_HA_POR_TOPO} ha · turno = n° topos × ${_huaroEsPat() ? 'horas por topo (proporcional al caudal por usuario)' : HuaroCore.HUARO_H_POR_TOPO + ' h'} · se programa una bocatoma a la vez.${_huaroEsPat() ? ' Riego de ' + HuaroCore.huaroPerfilActual().minInicio / 60 + ':00 a ' + HuaroCore.huaroPerfilActual().minFin / 60 + ':00, varios usuarios a la vez por bocatoma, repitiendo cada N días; la campaña (jun–nov) se programa de una vez desde su inicio hasta la fecha.' : ''}</p>
 
                 <div class="huaro-card">
                     <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
@@ -6333,7 +6365,7 @@ const COMISIONES = {
             // HUARO: modelo por topos — padrón sin cultivo/deuda, 13 bocatomas.
             // Va por su propio parser y panel (assets/core/huaro.js); no toca
             // consolidadoDemandas ni el motor de cultivo.
-            if (['HUARO', 'PATACANCHA', 'TIAPARO'].includes(localStorage.getItem('cusshmi_comision') || '')) {
+            if (['HUARO', 'PATACANCHA', 'TIAPARO', 'YANACOCHA'].includes(localStorage.getItem('cusshmi_comision') || '')) {
                 huaroProcesarWorkbook();
                 return;
             }
