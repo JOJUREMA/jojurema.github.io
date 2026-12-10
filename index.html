@@ -28338,151 +28338,141 @@ function abrirModalImprimirG3() {
     document.body.appendChild(divModal.firstElementChild);
 }
 
+// Datos del Anexo G-3 (Chira) que comparten el EXCEL y la IMPRESIÓN, para que ambos salgan idénticos.
+// Se leen del modelo y de la tabla de pantalla (inputs de tiempo/caudal/hora), no del texto de las celdas con botones.
+function _g3DatosSalida(tomaIdx) {
+    const toma = window._tomasG3Data && window._tomasG3Data[tomaIdx];
+    const tabla = document.getElementById('tablaG3-' + tomaIdx);
+    if (!toma || !tabla) return null;
+
+    const mesTexto = toma.semanaInicio
+        ? new Date(toma.semanaInicio + 'T00:00:00').toLocaleString('es-PE', { month: 'long', year: 'numeric' }).toUpperCase()
+        : '-';
+    const semanaTexto = (toma.semanaInicio && toma.semanaFin)
+        ? `${formatearFechaConDia(toma.semanaInicio)} al ${formatearFechaConDia(toma.semanaFin)}`
+        : '-';
+    const fechaHoy = new Date().toLocaleDateString('es-PE');
+    const info = [
+        ['Sector hidráulico:', 'JUNTA DE USUARIOS DEL SECTOR HIDRÁULICO MENOR CHIRA - CLASE A'],
+        ['Subsector hidráulico:', toma.nombreComision || ''],
+        ['Canal de abastecimiento del agua:', 'CANAL PRINCIPAL ' + (toma.nombreToma || '')],
+        ['Caudal:', ((toma.caudalLs || 0) / 1000).toFixed(4) + ' (m³/seg.)'],
+        ['Mes:', mesTexto],
+        ['Semana:', semanaTexto],
+        ['Fecha:', fechaHoy],
+    ];
+
+    const filas = [];
+    tabla.querySelectorAll('tbody tr[id^="filaG3-"]').forEach(f => {
+        if (f.style.display === 'none') return;
+        const celdas = f.querySelectorAll('td');
+        if (celdas.length < 12) return;
+        const inpTiempo = f.querySelector('input[id^="tiempoManual_"]');
+        const inpCaudal = f.querySelector('input[id^="caudalManual_"]');
+        const inpInicioHora = f.querySelector('input[id^="inicioHora_"]');
+        const inpObs = f.querySelector('input[placeholder="Observaciones..."]');
+        // N° Orden y Usuario se leen del modelo (toma.usuarios[uIdx]): celdas[0] arrastra los botones ▲▼ y celdas[1] el badge "No Apto".
+        const uIdx = parseInt((f.id || '').split('-').pop(), 10);
+        const uModelo = Number.isFinite(uIdx) ? toma.usuarios[uIdx] : null;
+        filas.push({
+            cultivo: f.getAttribute('data-cultivo') || '',
+            valores: [
+                uModelo ? uModelo.nOrden : (celdas[0]?.textContent?.trim() || ''),
+                uModelo ? (uModelo.nombre || '') : (celdas[1]?.textContent?.trim() || ''),
+                parseFloat(celdas[2]?.textContent) || 0,
+                parseFloat(celdas[3]?.textContent) || 0,
+                parseFloat(inpTiempo?.value) || 0,
+                parseFloat(inpCaudal?.value) || 0,
+                celdas[7]?.textContent?.trim() || '',
+                inpInicioHora?.value || '',
+                celdas[9]?.textContent?.trim() || '',
+                celdas[10]?.textContent?.trim() || '',
+                inpObs?.value || '',
+            ],
+        });
+    });
+    // Área ÚNICA (no doble-contada por un área con 2+ islas, ver calcularAreaUnicaG3); el Volumen suma TODAS las filas.
+    const inpTotalTiempo = document.getElementById('totalTiempoG3-' + tomaIdx);
+    const total = {
+        area: calcularAreaUnicaG3(toma.usuarios),
+        vol: toma.usuarios.reduce((acc, u) => acc + (parseFloat(u.volCorregido) || 0), 0),
+        tiempo: parseFloat(inpTotalTiempo?.value) || 0,
+    };
+    return { toma, tomaIdx, mesTexto, semanaTexto, fechaHoy, info, filas, total };
+}
+
+// HTML de impresión del G-3: MISMA estructura que el Excel (título, datos generales, encabezado de 3 niveles con
+// "Programación de la Distribución del agua", mismos textos y proporciones de columnas, fila Total).
+// conFormato = true → colores por cultivo + leyenda; false → blanco y negro (oficial).
+function _g3HtmlImpresion(datos, conFormato) {
+    const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const fmt = (n, d) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    // Anchos relativos = anchos de columna del Excel (12,34,10,17,13,12,12,10,12,10,26)
+    const anchos = [12, 34, 10, 17, 13, 12, 12, 10, 12, 10, 26];
+    const suma = anchos.reduce((a, b) => a + b, 0);
+    const colgroup = anchos.map(w => '<col style="width:' + (w * 100 / suma).toFixed(2) + '%">').join('');
+
+    const filasHtml = datos.filas.map(({ valores: v, cultivo }) => {
+        const bg = (conFormato && cultivo) ? ' style="background:' + _colorPorCultivo(cultivo).bg + ';"' : '';
+        return '<tr' + bg + '>'
+            + '<td>' + esc(v[0]) + '</td>'
+            + '<td class="u">' + esc(v[1]) + '</td>'
+            + '<td>' + fmt(v[2], 2) + '</td>'
+            + '<td>' + fmt(v[3], 2) + '</td>'
+            + '<td>' + fmt(v[4], 2) + '</td>'
+            + '<td>' + fmt(v[5], 3) + '</td>'
+            + '<td>' + esc(v[6]) + '</td><td>' + esc(v[7]) + '</td><td>' + esc(v[8]) + '</td><td>' + esc(v[9]) + '</td>'
+            + '<td>' + esc(v[10]) + '</td></tr>';
+    }).join('');
+
+    const infoHtml = datos.info.map(([e, val]) => '<tr><td class="l">' + esc(e) + '</td><td>' + esc(val) + '</td></tr>').join('');
+
+    let leyenda = '';
+    if (conFormato) {
+        const contenedor = document.getElementById('contenedorG3');
+        const ley = contenedor && contenedor.querySelector('.g3-leyenda');
+        if (ley) leyenda = ley.outerHTML.replace(/display:\s*flex;/, 'display:flex!important;');
+    }
+
+    return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Anexo G-3</title><style>'
+        + '@page{size:A4 landscape;margin:12mm}'
+        + '*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;box-sizing:border-box;}'
+        + 'html,body{margin:0;padding:0;background:#fff;}'
+        + 'body{font-family:Calibri,Arial,Helvetica,sans-serif;font-size:10pt;color:#000;}'
+        + 'h1{font-size:14pt;font-weight:700;text-align:center;margin:0 0 2px;}'
+        + '.sub{font-size:10pt;text-align:center;margin:0 0 10px;}'
+        + 'table.info{border-collapse:collapse;margin:0 0 10px;}'
+        + 'table.info td{border:none;padding:1px 8px 1px 0;font-size:10pt;vertical-align:top;}'
+        + 'table.info td.l{font-weight:700;white-space:nowrap;}'
+        + 'table.g3{width:100%;table-layout:fixed;border-collapse:collapse;}'
+        + 'table.g3 th,table.g3 td{border:1px solid #000;padding:4px 5px;font-size:10pt;text-align:center;vertical-align:middle;word-wrap:break-word;overflow-wrap:break-word;}'
+        + 'table.g3 th{background:#E6E6E6;font-weight:700;line-height:1.25;}'
+        + 'table.g3 td.u{text-align:left;}'
+        + 'table.g3 tr.tot td{background:#E6E6E6;font-weight:700;}'
+        + 'table.g3 tr{page-break-inside:avoid;} table.g3 thead{display:table-header-group;}'
+        + '</style></head><body>'
+        + '<h1>ANEXO G-3</h1><div class="sub">Parte Diario de Distribución de Agua a los Usuarios</div>'
+        + '<table class="info">' + infoHtml + '</table>'
+        + leyenda
+        + '<table class="g3"><colgroup>' + colgroup + '</colgroup><thead>'
+        + '<tr><th rowspan="3">N° Orden de<br>suministro</th><th rowspan="3">Usuario<br>(nombres y apellidos)</th><th rowspan="3">Área<br>(has)</th>'
+        + '<th rowspan="3">Volumen de Agua<br>Programado (m³)</th><th colspan="6">Programación de la Distribución del agua</th><th rowspan="3">Observaciones</th></tr>'
+        + '<tr><th rowspan="2">Tiempo de<br>Uso del Agua<br>(hr)</th><th rowspan="2">Caudal a<br>Entregar<br>(m³/s)</th><th colspan="2">Inicio</th><th colspan="2">Término</th></tr>'
+        + '<tr><th>Día</th><th>Hora</th><th>Día</th><th>Hora</th></tr></thead><tbody>'
+        + filasHtml
+        + '<tr class="tot"><td colspan="2">Total</td><td>' + fmt(datos.total.area, 2) + '</td><td>' + fmt(datos.total.vol, 2) + '</td><td>' + fmt(datos.total.tiempo, 2)
+        + '</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'
+        + '</tbody></table></body></html>';
+}
+
 function imprimirG3(modoFormato) {
     const modal = document.getElementById('modalImprimirG3');
     if (modal) modal.remove();
-
     const conFormato = modoFormato === 'con';
-    const tomaIdxActual = window._g3TomaActual || 0;
-
-    const contenido = document.getElementById('contenedorG3');
-    if (!contenido) return;
-
-    // Los colores por cultivo ya están aplicados por defecto en pantalla (ver renderizarTomaG3).
-    // "Sin formato" los quita solo del documento a imprimir (ver estiloColores más abajo);
-    // "con formato" los conserva tal cual se ven en pantalla.
-    if (conFormato && typeof aplicarColoresCultivoEnG3 === 'function') {
-        aplicarColoresCultivoEnG3(tomaIdxActual);
-    }
-
-    // Clonar y "materializar" valores de inputs/selects para que el HTML impreso refleje lo que ves en pantalla.
-    // (innerHTML no incluye los valores actuales de las propiedades .value/.checked)
-    const clon = contenido.cloneNode(true);
-
-    // Los colores por cultivo ya son el estado normal de la pantalla (ver renderizarTomaG3),
-    // así que no hace falta aplicarlos ni revertirlos aquí; el clon ya los trae.
-
-    clon.querySelectorAll('input').forEach(inp => {
-        if (inp.type === 'checkbox') {
-            if (inp.checked) inp.setAttribute('checked', 'checked');
-            else inp.removeAttribute('checked');
-        } else {
-            inp.setAttribute('value', inp.value);
-        }
-        // Quitar bordes/fondos de validación (verde/rojo) que se aplican en pantalla.
-        // El total de horas usa el mismo estilo simple (texto blanco) que Área y Volumen.
-        inp.style.border = 'none';
-        inp.style.background = 'transparent';
-        inp.style.boxShadow = 'none';
-        if ((inp.id || '').startsWith('totalTiempoG3-')) {
-            inp.style.color = 'white';
-            inp.style.fontWeight = '700';
-            inp.style.borderBottom = '1px dashed rgba(255,255,255,0.7)';
-        }
-    });
-    clon.querySelectorAll('select').forEach(sel => {
-        const val = sel.value;
-        sel.querySelectorAll('option').forEach(opt => {
-            if (opt.value === val) opt.setAttribute('selected', 'selected');
-            else opt.removeAttribute('selected');
-        });
-    });
-
-    // Observaciones: si está vacío, dejar celda totalmente en blanco (sin placeholder ni caja)
-    clon.querySelectorAll('input[type=\"text\"]').forEach(inp => {
-        const ph = (inp.getAttribute('placeholder') || '').toString();
-        if (!ph.toLowerCase().includes('observ')) return;
-        const val = (inp.value || '').toString().trim();
-        const doc = inp.ownerDocument;
-        if (!val) {
-            inp.replaceWith(doc.createTextNode(''));
-        } else {
-            const span = doc.createElement('span');
-            span.textContent = val;
-            inp.replaceWith(span);
-        }
-    });
-
-    // Quitar del impreso la variación de volumen (Δ), dejando solo el tiempo de uso
-    clon.querySelectorAll('[id^="deltaVol_"]').forEach(el => el.remove());
-
-    // Los avisos de descuadre de caudal/horas son ayudas para el programador mientras
-    // trabaja en pantalla — no forman parte del formato oficial del Anexo G-3 impreso.
-    clon.querySelectorAll('#avisoCaudalCultivoG3, #avisoHorasDescuadreG3').forEach(el => el.remove());
-
-    // La etiqueta "No Apto" junto al nombre es una ayuda visual en pantalla — el formato
-    // oficial impreso solo debe mostrar el nombre del usuario, sin marcas de clasificación.
-    clon.querySelectorAll('.badge-no-apto-g3').forEach(el => el.remove());
-
-    // ⚠️ Quitar FÍSICAMENTE la columna "Simultáneo" (no solo con CSS display:none).
-    // Ocultarla solo con CSS dejaba una celda "fantasma" en el conteo de columnas de la tabla,
-    // lo que descuadraba el colspan de "Inicio" frente a "Término" al imprimir.
-    clon.querySelectorAll('.col-simultaneo').forEach(el => el.remove());
-
-    // Insertar anchos de columna fijos para que la tabla quede simétrica en la hoja impresa
-    // (columnas Día de Inicio/Término más anchas para que "Vie 13/02" no se parta letra por letra)
-    const tabla = clon.querySelector('table');
-    if (tabla) {
-        // ⚠️ La tabla clonada ya trae su propio <colgroup> de pantalla: hay que quitarlo
-        // primero, o quedan dos colgroup compitiendo y la tabla se renderiza angosta.
-        tabla.querySelectorAll('colgroup').forEach(cg => cg.remove());
-
-        // 11 columnas reales (ya sin "Simultáneo"): N°,Usuario,Área,Vol,Tiempo,Caudal,
-        // InicioDía,InicioHora,TerminoDía,TerminoHora,Observaciones
-        const anchos = ['6%','19%','6%','9%','8%','8%','10%','7%','10%','7%','10%'];
-        const colgroup = document.createElement('colgroup');
-        anchos.forEach(w => {
-            const col = document.createElement('col');
-            col.style.width = w;
-            colgroup.appendChild(col);
-        });
-        tabla.insertBefore(colgroup, tabla.firstChild);
-        tabla.style.width = '100%';
-    }
-
-    const estiloColores = conFormato
-        ? `/* Con formato: se conservan los colores por cultivo aplicados solo en este documento */
-            .g3-leyenda{display:flex!important}`
-        : `/* Sin formato (oficial): sin colores por cultivo */
-            tr[data-cultivo]{background:#fff!important;border-left:0!important}
-            tr[data-cultivo] td{background:transparent!important}
-            .g3-leyenda{display:none!important}`;
-
+    const datos = _g3DatosSalida(window._g3TomaActual || 0);
+    if (!datos) { alert('No hay datos del Anexo G-3 para imprimir. Genere primero la programación.'); return; }
     const ventana = window.open('', '_blank');
-    ventana.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-        <title>Anexo G-3</title>
-        <style>
-            @page{size:A4 landscape;margin:12mm}
-            *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;box-sizing:border-box!important;}
-            html,body{width:100%;margin:0;padding:0;}
-            body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000000;}
-            div{overflow:visible!important;max-width:none!important;}
-            table{width:100%!important;table-layout:fixed;border-collapse:collapse;margin-bottom:14px;}
-            th,td{border:1px solid #000000;padding:5px 6px;word-wrap:break-word;vertical-align:middle;color:#000000;}
-            th{background:#E6E6E6!important;color:#000000!important;text-align:center;font-size:11px;font-weight:700;white-space:normal;line-height:1.25;word-wrap:break-word;overflow-wrap:break-word;}
-            /* Sub-encabezados cortos (Día/Hora): sí pueden ir en una sola línea */
-            thead tr:last-child th{white-space:nowrap;}
-            th:last-child{white-space:nowrap;}
-            td{font-size:11.5px;}
-            /* Columnas de N°, Área, Vol., Tiempo, Caudal, Día y Hora: sin salto de línea */
-            td:nth-child(1),td:nth-child(3),td:nth-child(4),td:nth-child(5),td:nth-child(6),
-            td:nth-child(7),td:nth-child(8),td:nth-child(9),td:nth-child(10){white-space:nowrap;text-align:center!important;}
-            input{border:none!important;background:transparent!important;box-shadow:none!important;font-size:11.5px;font-weight:400;color:#000000;width:100%;text-align:center}
-            input[id^="totalTiempoG3-"]{border:none!important;background:transparent!important;color:#000000!important;font-weight:700!important;text-align:center!important;width:50px!important;}
-            input[type="time"]::-webkit-calendar-picker-indicator{display:none!important;}
-            input[type="time"]{font-weight:400!important;}
-            .g3-toma{margin-bottom:24px;page-break-after:always}
-            .g3-toma:last-child{page-break-after:auto}
-            tfoot tr{background:#E6E6E6!important;color:#000000!important;font-weight:bold}
-            #filaTotalG3-${window._g3TomaActual || 0}{background:#E6E6E6!important;color:#000000!important;}
-            .col-simultaneo{display:none!important}
-            ${estiloColores}
-            .g3-no-print{display:none!important}
-            button{display:none!important}
-            tr[style*="display: none"],tr[style*="display:none"]{display:none!important}
-        </style></head><body>
-        ${clon.innerHTML}
-        </body></html>`);
+    ventana.document.write(_g3HtmlImpresion(datos, conFormato));
     ventana.document.close();
     setTimeout(() => { ventana.print(); ventana.close(); }, 600);
 }
@@ -28753,13 +28743,7 @@ async function exportarG3Excel() {
         { width: 26 }, // Observaciones
     ];
 
-    const mesTexto = toma.semanaInicio
-        ? new Date(toma.semanaInicio + 'T00:00:00').toLocaleString('es-PE', { month: 'long', year: 'numeric' }).toUpperCase()
-        : '-';
-    const semanaTexto = (toma.semanaInicio && toma.semanaFin)
-        ? `${formatearFechaConDia(toma.semanaInicio)} al ${formatearFechaConDia(toma.semanaFin)}`
-        : '-';
-    const fechaHoy = new Date().toLocaleDateString('es-PE');
+    const datos = _g3DatosSalida(tomaIdx); // mismos datos que la impresión
 
     let r = 1;
 
@@ -28782,15 +28766,7 @@ async function exportarG3Excel() {
     r++; // fila en blanco
 
     // ── Datos generales ──
-    const camposInfo = [
-        ['Sector hidráulico:', 'JUNTA DE USUARIOS DEL SECTOR HIDRÁULICO MENOR CHIRA - CLASE A'],
-        ['Subsector hidráulico:', toma.nombreComision || ''],
-        ['Canal de abastecimiento del agua:', 'CANAL PRINCIPAL ' + (toma.nombreToma || '')],
-        ['Caudal:', ((toma.caudalLs || 0) / 1000).toFixed(4) + ' (m³/seg.)'],
-        ['Mes:', mesTexto],
-        ['Semana:', semanaTexto],
-        ['Fecha:', fechaHoy],
-    ];
+    const camposInfo = datos.info;
     camposInfo.forEach(([etiqueta, valor]) => {
         const cEt = ws.getCell(r, 1);
         cEt.value = etiqueta;
@@ -28851,36 +28827,7 @@ async function exportarG3Excel() {
     r = filaH3 + 1;
 
     // ── Filas de datos ──
-    let filaN = 0;
-    tabla.querySelectorAll('tbody tr[id^="filaG3-"]').forEach(f => {
-        if (f.style.display === 'none') return;
-        const celdas = f.querySelectorAll('td');
-        if (celdas.length < 12) return;
-        const inpTiempo = f.querySelector('input[id^="tiempoManual_"]');
-        const inpCaudal = f.querySelector('input[id^="caudalManual_"]');
-        const inpInicioHora = f.querySelector('input[id^="inicioHora_"]');
-        const inpObs = f.querySelector('input[placeholder="Observaciones..."]');
-
-        // N° Orden y Usuario se leen del modelo (toma.usuarios[uIdx]), no del texto de la
-        // celda: celdas[0].textContent arrastra los botones ▲▼ de reordenar y celdas[1]
-        // arrastra el badge "No Apto" — ninguno de los dos debe aparecer en el Excel.
-        const uIdx = parseInt((f.id || '').split('-').pop(), 10);
-        const uModelo = Number.isFinite(uIdx) ? toma.usuarios[uIdx] : null;
-
-        const valores = [
-            uModelo ? uModelo.nOrden : (celdas[0]?.textContent?.trim() || ''),
-            uModelo ? (uModelo.nombre || '') : (celdas[1]?.textContent?.trim() || ''),
-            parseFloat(celdas[2]?.textContent) || 0,
-            parseFloat(celdas[3]?.textContent) || 0,
-            parseFloat(inpTiempo?.value) || 0,
-            parseFloat(inpCaudal?.value) || 0,
-            celdas[7]?.textContent?.trim() || '',
-            inpInicioHora?.value || '',
-            celdas[9]?.textContent?.trim() || '',
-            celdas[10]?.textContent?.trim() || '',
-            inpObs?.value || '',
-        ];
-
+    datos.filas.forEach(({ valores }) => {
         const fila = ws.getRow(r);
         valores.forEach((val, i) => {
             const c = fila.getCell(i + 1);
@@ -28893,7 +28840,6 @@ async function exportarG3Excel() {
             c.font = { size: 10, color: { argb: NEGRO } };
         });
         fila.height = 15;
-        filaN++;
         r++;
     });
 
@@ -28904,18 +28850,15 @@ async function exportarG3Excel() {
     // lo que desplaza en 1 el índice de todas las demás celdas de querySelectorAll('td') --
     // celdasTotal[2] terminaba leyendo el Volumen (no el Área) y celdasTotal[3] el <td> que
     // contiene el <input> de Tiempo (textContent vacío, siempre 0.00).
-    const inpTotalTiempo = document.getElementById('totalTiempoG3-' + tomaIdx);
-    // Área ÚNICA (no doble-contada por un área con 2+ islas, ver calcularAreaUnicaG3); el
-    // Volumen sí suma TODAS las filas (cada isla es un reparto real del volumen semanal).
-    const totalAreaCalc = calcularAreaUnicaG3(toma.usuarios);
-    const totalVolCalc = toma.usuarios.reduce((s, u) => s + (parseFloat(u.volCorregido) || 0), 0);
+    const totalAreaCalc = datos.total.area;
+    const totalVolCalc = datos.total.vol;
 
     ws.mergeCells(r, 1, r, 2);
     const filaTotalRow = ws.getRow(r);
     filaTotalRow.getCell(1).value = 'Total';
     filaTotalRow.getCell(3).value = totalAreaCalc;
     filaTotalRow.getCell(4).value = totalVolCalc;
-    filaTotalRow.getCell(5).value = parseFloat(inpTotalTiempo?.value) || 0;
+    filaTotalRow.getCell(5).value = datos.total.tiempo;
     filaTotalRow.getCell(3).numFmt = '#,##0.00';
     filaTotalRow.getCell(4).numFmt = '#,##0.00';
     filaTotalRow.getCell(5).numFmt = '#,##0.00';
