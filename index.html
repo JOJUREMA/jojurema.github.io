@@ -794,6 +794,14 @@
             font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
             color: #003876; padding: 4px 2px 6px; border-bottom: 2px solid #c8a84b;
         }
+        .vista-comisiones { display: none; gap: 10px; }
+        .vista-comisiones.activa { display: grid; }
+        .grupo-sub { display: block; font-size: 12px; font-weight: 400; opacity: 0.85; margin-top: 4px; }
+        .btn-volver-comisiones {
+            background: #eef1f6; color: #003876; border: 1px solid #c9d2e0; border-radius: 6px;
+            padding: 10px 14px; font-weight: 600; cursor: pointer; text-align: left;
+        }
+        .btn-volver-comisiones:hover { background: #e0e6f0; }
         .btn-comision {
             width: 100%;
             padding: 12px 18px;
@@ -1222,6 +1230,17 @@
             </div>
             <div style="padding:28px 30px;">
                 <div id="listaComisiones" style="display:grid; gap:10px;">
+                    <div id="comisionesVistaMenu" class="vista-comisiones activa">
+                        <button onclick="mostrarGrupoComisiones('junta')" class="btn-comision" style="background:linear-gradient(135deg, #003876 0%, #1d5a9e 100%);">
+                            🌊 Junta de Usuarios del Sector Hidráulico Menor Chira - Clase A
+                            <span class="grupo-sub">7 comisiones</span>
+                        </button>
+                        <button onclick="mostrarGrupoComisiones('otras')" class="btn-comision" style="background:linear-gradient(135deg, #6b4a2e 0%, #3f2d1c 100%);">
+                            🏛️ Otras instituciones
+                            <span class="grupo-sub">4 comités</span>
+                        </button>
+                    </div>
+                    <div id="comisionesVistaJunta" class="vista-comisiones">
                     <div class="grupo-comisiones">Junta de Usuarios del Sector Hidráulico Menor Chira - Clase A</div>
                     <button onclick="seleccionarComision('POECHOS_PELADOS')" class="btn-comision" style="background:linear-gradient(135deg, #4a7a9b 0%, #2c5f7a 100%);">
                         🏞️ Sub Sector Hidráulico Poechos Pelados
@@ -1244,7 +1263,10 @@
                     <button onclick="seleccionarComision('EL_ARENAL')" class="btn-comision" style="background:linear-gradient(135deg, #c47a1e 0%, #9a5a0a 100%);">
                         🏜️ Sub Sector Hidráulico El Arenal
                     </button>
-                    <div class="grupo-comisiones" style="margin-top:14px;">Otras instituciones</div>
+                    <button onclick="mostrarGrupoComisiones('menu')" class="btn-volver-comisiones">← Volver</button>
+                    </div>
+                    <div id="comisionesVistaOtras" class="vista-comisiones">
+                    <div class="grupo-comisiones">Otras instituciones</div>
                     <button onclick="seleccionarComision('HUARO')" class="btn-comision" style="background:linear-gradient(135deg, #6b4a2e 0%, #4a3020 100%);">
                         🌾 Comisión de Regantes de Huaro
                     </button>
@@ -1257,6 +1279,8 @@
                     <button onclick="seleccionarComision('YANACOCHA')" class="btn-comision" style="background:linear-gradient(135deg, #7a6a2b 0%, #4a3f14 100%);">
                         🏞️ Comité de Usuarios Yanacocha Singunapampa Huayoccari (Huayllabamba)
                     </button>
+                    <button onclick="mostrarGrupoComisiones('menu')" class="btn-volver-comisiones">← Volver</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2181,6 +2205,15 @@ const COMISIONES = {
             setTimeout(() => document.getElementById('inputPassword').focus(), 100);
         }
 
+        // Selector de comisiones: 'menu' (dos botones de grupo), 'junta' o 'otras'
+        function mostrarGrupoComisiones(vista) {
+            const ids = { menu: 'comisionesVistaMenu', junta: 'comisionesVistaJunta', otras: 'comisionesVistaOtras' };
+            Object.keys(ids).forEach(k => {
+                const el = document.getElementById(ids[k]);
+                if (el) el.classList.toggle('activa', k === vista);
+            });
+        }
+
         function seleccionarComision(key) {
             const com = COMISIONES[key];
             if (!com) return;
@@ -2191,8 +2224,9 @@ const COMISIONES = {
             // Aplicar tema visual
             aplicarTemaComision(com);
 
-            // Cerrar modal
+            // Cerrar modal (y dejar el selector en la vista de dos botones para la próxima vez)
             document.getElementById('modalComision').classList.remove('active');
+            mostrarGrupoComisiones('menu');
 
             // Fase 6: latido de presencia — arranca (o reinicia) el "estoy conectado
             // en esta comisión" que ve el panel de administrador.
