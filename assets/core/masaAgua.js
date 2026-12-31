@@ -30,7 +30,7 @@
     }
 
     // Módulo de los cultivos permanentes por campaña (m³/ha), según el tipo de riego
-    const MODULO_PERMANENTE = { GRAVEDAD: 13100, TECNIFICADO: 10000 };
+    const MODULO_PERMANENTE = { CHICA: { GRAVEDAD: 9000, TECNIFICADO: 7000 }, GRANDE: { GRAVEDAD: 13100, TECNIFICADO: 10000 } };
     const CANA_TECNIFICADA = ['SI6', 'AGROAURORA', 'ELLOBO', 'AGRICOLADELCHIRA']; // SD12, SD13 y SD14 riegan por gravedad
     const LIMON_TECNIFICADO = ['AGROAURORA'];
 

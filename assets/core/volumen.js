@@ -156,7 +156,11 @@
      */
     function moduloCampania(cultivo, toma, chica) {
         const riego = window.CusshmiMasa.riegoPermanente(cultivo, toma);
-        if (riego) return window.CusshmiMasa.MODULO_PERMANENTE[riego];
+        if (riego) return window.CusshmiMasa.MODULO_PERMANENTE[chica ? 'CHICA' : 'GRANDE'][riego];
+        // Los demás: el total de esa campaña en el Anexo 05
+        const curva = window.obtenerCurvaMensual?.(cultivo);
+        const total = curva ? (chica ? curva.slice(0, 5) : curva.slice(5)).reduce((s, v) => s + v, 0) : 0;
+        if (total > 0) return total;
         const ref = window.obtenerReferenciaCultivo ? window.obtenerReferenciaCultivo(cultivo) : null;
         return ref ? ref.moduloM3Ha : null;
     }

@@ -42,8 +42,8 @@ const REFERENCIA_CULTIVO = {
     'FRUTALES (MANGO, BANANO)': { moduloM3Ha: 22100, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
     'PALTO': { moduloM3Ha: 22100, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
     'FRUTALES TECNIFICADO': { moduloM3Ha: 17000, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
-    'CAÑA DE AZUCAR (GRAVEDAD)': { moduloM3Ha: 22000, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
-    'CAÑA DE AZUCAR (TEC.)': { moduloM3Ha: 10000, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
+    'CAÑA DE AZUCAR (GRAVEDAD)': { moduloM3Ha: 22100, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
+    'CAÑA DE AZUCAR (TEC.)': { moduloM3Ha: 17000, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
     'PASTOS': { moduloM3Ha: 16820, periodoMeses: 12, siembraDia: 1, siembraMes: 8 },
     // "Pasto Elefante" es la variedad puntual detrás de este módulo,
     // según el Anexo 05 (ver MODULOS_MENSUAL) — mismo cultivo, alias.
@@ -80,11 +80,32 @@ const REFERENCIA_CULTIVO = {
     'MARGARITAS': { moduloM3Ha: 7000, periodoMeses: 4, siembraDia: 1, siembraMes: 8 },
 };
 
+// En los permanentes el módulo depende del riego (Anexo 05): gravedad
+// 9,000 + 13,100 = 22,100 al año; tecnificado 7,000 + 10,000 = 17,000.
+// Devuelve 'GRAVEDAD', 'TECNIFICADO' o '' (no es permanente o no se sabe).
+// El nombre del cultivo manda; si no lo dice, el tipo de riego declarado.
+const RE_PERMANENTE = /^(CANA DE AZUCAR|PLATANO|BANANO|MANGO|PAPAYA|LIMON|FRUTALES|PALTO)/;
+
+function riegoDePermanente(nombreCultivo, tipoRiego) {
+    const sinTildes = (v) => (v || '').toString().trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const nombre = sinTildes(nombreCultivo);
+    if (!RE_PERMANENTE.test(nombre)) return '';
+    if (/TEC/.test(nombre)) return 'TECNIFICADO';
+    if (/GRAVEDAD/.test(nombre)) return 'GRAVEDAD';
+    const tipo = sinTildes(tipoRiego);
+    if (['A', 'GT', 'GO', 'ASPERSION', 'GOTEO', 'TECNIFICADO'].includes(tipo)) return 'TECNIFICADO';
+    return ['G', 'GRAVEDAD'].includes(tipo) ? 'GRAVEDAD' : '';
+}
+
 // Devuelve la referencia de un cultivo, o null si no hay ninguna entrada
-// que coincida (nombre exacto tras normalizar) — nunca adivina.
-function obtenerReferenciaCultivo(nombreCultivo) {
+// que coincida (nombre exacto tras normalizar) — nunca adivina. La caña sin
+// tipo de riego no tiene módulo: no se puede saber cuál le toca.
+function obtenerReferenciaCultivo(nombreCultivo, tipoRiego) {
     const clave = normalizarCultivoNombre(nombreCultivo);
     if (!clave) return null;
+    const riego = riegoDePermanente(nombreCultivo, tipoRiego);
+    if (riego === 'TECNIFICADO') return REFERENCIA_CULTIVO['FRUTALES TECNIFICADO'];
+    if (riego === 'GRAVEDAD') return REFERENCIA_CULTIVO['PLATANO'];
     return REFERENCIA_CULTIVO[clave] || null;
 }
 
@@ -99,14 +120,6 @@ function obtenerReferenciaCultivo(nombreCultivo) {
 // los alias PERMANENTES_GRAVEDAD/TECNIFICADO/TECNIFICADO_DE más abajo.
 const CURVA_PERMANENTES_GRAVEDAD = { chica: [1800, 1800, 1800, 1800, 1800], grande: [1800, 1900, 2100, 2100, 1800, 1700, 1700] };
 const CURVA_PERMANENTES_TECNIFICADO = { chica: [1400, 1400, 1400, 1400, 1400], grande: [1400, 1500, 1500, 1400, 1400, 1400, 1400] };
-// "PERMANENTES TECNIFICADO (DE)" del Anexo 05 no tiene un nombre de
-// cultivo específico asociado en el resto del sistema — se asignó a CAÑA
-// DE AZUCAR (TEC.) por ser el único permanente tecnificado sin curva
-// propia ya cubierta por CURVA_PERMANENTES_TECNIFICADO; si no es la
-// asignación correcta, la magnitud de moduloM3Ha no se ve afectada (los
-// coeficientes se normalizan a que sumen 1), solo cambiaría la FORMA
-// mensual con la que se reparte esa demanda.
-const CURVA_PERMANENTES_TECNIFICADO_DE = { chica: [1250, 1250, 1250, 1250, 1250], grande: [1250, 1250, 1250, 1250, 1250, 1250, 1250] };
 
 const MODULOS_MENSUAL = {
     ARROZ: { chica: [5000, 3500, 3500, 3000, 2000], grande: [0, 5000, 3500, 3500, 3000, 2000, 0] }, // Arroz Trasplante
@@ -117,7 +130,7 @@ const MODULOS_MENSUAL = {
     'MELON/SANDIA': { chica: [1500, 2000, 2000, 1500, 0], grande: [0, 1500, 2000, 2000, 1500, 0, 0] },
     'AJI PAPRIKA': { chica: [1000, 1000, 1500, 1500, 1000], grande: [1000, 2000, 2000, 2000, 2000, 2000, 2000] },
     CEBOLLA: { chica: [0, 2500, 2000, 3000, 2500], grande: [0, 0, 0, 2500, 2000, 3000, 2500] },
-    'MENESTRAS/HORTALIZAS': { chica: [0, 1000, 2000, 2000, 2000], grande: [0, 0, 1000, 2000, 2000, 2000, 0] },
+    'MENESTRAS/HORTALIZAS': { chica: [0, 1000, 2000, 2000, 2000], grande: [0, 0, 0, 1000, 2000, 2000, 2000] },
     YUCA: { chica: [1300, 1300, 1300, 1300, 1300], grande: [1300, 1300, 2000, 1300, 1300, 1300, 1300] },
     TOMATE: { chica: [0, 1700, 2700, 2900, 1700], grande: [0, 0, 0, 1700, 2700, 2900, 1700] },
     VERDURAS: { chica: [0, 2800, 1900, 1800, 1500], grande: [0, 0, 0, 2800, 1900, 1800, 1500] },
@@ -140,7 +153,7 @@ MODULOS_MENSUAL.PASTOS = MODULOS_MENSUAL['PASTO ELEFANTE'];
 ['BANANO', 'PLATANO', 'MANGO', 'PAPAYA', 'LIMON', 'LIMONERO', 'FRUTALES', 'FRUTALES (MANGO, BANANO)', 'PALTO', 'CAÑA DE AZUCAR (GRAVEDAD)']
     .forEach((clave) => { MODULOS_MENSUAL[clave] = CURVA_PERMANENTES_GRAVEDAD; });
 MODULOS_MENSUAL['FRUTALES TECNIFICADO'] = CURVA_PERMANENTES_TECNIFICADO;
-MODULOS_MENSUAL['CAÑA DE AZUCAR (TEC.)'] = CURVA_PERMANENTES_TECNIFICADO_DE;
+MODULOS_MENSUAL['CAÑA DE AZUCAR (TEC.)'] = CURVA_PERMANENTES_TECNIFICADO;
 
 // Curva mensual [Ago..Jul] (12 valores) de m3/ha para un cultivo, o null
 // si no tiene curva de referencia (permanentes y de ciclo corto por
@@ -153,9 +166,11 @@ MODULOS_MENSUAL['CAÑA DE AZUCAR (TEC.)'] = CURVA_PERMANENTES_TECNIFICADO_DE;
 // CULTIVO APROBADO. Si un cultivo no tiene curva, el llamador reparte su
 // demanda en partes iguales entre los 12 meses (mismo criterio que el
 // Excel real usaba para permanentes antes de tener el Anexo 05).
-function obtenerCurvaMensual(nombreCultivo) {
+function obtenerCurvaMensual(nombreCultivo, tipoRiego) {
     const clave = normalizarCultivoNombre(nombreCultivo);
-    const curva = clave && MODULOS_MENSUAL[clave];
+    const riego = riegoDePermanente(nombreCultivo, tipoRiego);
+    const curva = riego ? (riego === 'TECNIFICADO' ? CURVA_PERMANENTES_TECNIFICADO : CURVA_PERMANENTES_GRAVEDAD)
+        : clave && MODULOS_MENSUAL[clave];
     if (!curva) return null;
     return curva.chica.concat(curva.grande);
 }

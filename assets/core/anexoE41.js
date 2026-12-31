@@ -76,7 +76,8 @@ function calcularDatosE41(tomaNombre, filasSiembraToma, filasPadronA1Toma, tipoR
             const nombre = (c.cultivo || '').toString().trim();
             const area = parseFloat(c.area) || 0;
             if (!nombre || area <= 0) return;
-            areaPorCultivo.set(nombre, (areaPorCultivo.get(nombre) || 0) + area);
+            const clave = nombre + '|' + riegoDePermanente(nombre, reg.tipo_riego);
+            areaPorCultivo.set(clave, (areaPorCultivo.get(clave) || 0) + area);
         });
     });
 
@@ -86,8 +87,9 @@ function calcularDatosE41(tomaNombre, filasSiembraToma, filasPadronA1Toma, tipoR
     const anioSiembra = 2026;
     const filasDIS = [];
     const filasCultivoAprobado = [];
-    Array.from(areaPorCultivo.entries()).forEach(([cultivo, area]) => {
-        const ref = obtenerReferenciaCultivo(cultivo);
+    Array.from(areaPorCultivo.entries()).forEach(([clave, area]) => {
+        const [cultivo, riego] = clave.split('|');
+        const ref = obtenerReferenciaCultivo(cultivo, riego);
         areaTotalCultivos += area;
         if (ref) {
             const cosecha = calcularFechaCosecha(ref.siembraDia, ref.siembraMes, anioSiembra, ref.periodoMeses);
@@ -99,7 +101,7 @@ function calcularDatosE41(tomaNombre, filasSiembraToma, filasPadronA1Toma, tipoR
                 periodoMeses: ref.periodoMeses,
                 fechaCosecha: cosecha,
             });
-            filasCultivoAprobado.push({ cultivo, area, moduloM3Ha: ref.moduloM3Ha, demanda, ref });
+            filasCultivoAprobado.push({ cultivo, area, moduloM3Ha: ref.moduloM3Ha, demanda, ref, riego });
         } else {
             hayCultivosSinReferencia = true;
             filasDIS.push({ cultivo, area, fechaSiembra: null, periodoMeses: null, fechaCosecha: null });
@@ -114,7 +116,7 @@ function calcularDatosE41(tomaNombre, filasSiembraToma, filasPadronA1Toma, tipoR
     const filasSinCurva = [];
     filasCultivoAprobado.forEach((f) => {
         if (!f.ref) return;
-        const curva = obtenerCurvaMensual(f.cultivo);
+        const curva = obtenerCurvaMensual(f.cultivo, f.riego);
         if (!curva) { filasSinCurva.push(f); return; }
         const total = curva.reduce((s, v) => s + v, 0);
         if (total <= 0) { filasSinCurva.push(f); return; }

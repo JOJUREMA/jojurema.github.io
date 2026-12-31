@@ -618,8 +618,10 @@
         // Texto de referencia (módulo/período/fecha) para un nombre de
         // cultivo, o aviso de que no hay ninguna entrada que coincida.
         function textoReferenciaCultivo(nombreCultivo) {
+            var tipo = registroActual && registroActual.tipoRiego;
             if (!nombreCultivo || !nombreCultivo.toString().trim()) return { texto: '', sinReferencia: false };
-            var ref = obtenerReferenciaCultivo(nombreCultivo);
+            var ref = obtenerReferenciaCultivo(nombreCultivo, tipo);
+            if (!ref &&/ca[ñn]a de az/i.test(nombreCultivo) && !tipo) return { texto: 'Elige el tipo de riego para calcular el módulo de la caña.', sinReferencia: true };
             if (!ref) return { texto: '⚠️ Cultivo sin referencia — revisar módulo/período manualmente.', sinReferencia: true };
             var fecha = ref.siembraDia + '/' + ref.siembraMes;
             return {
@@ -719,7 +721,7 @@
                 var area = parseFloat(c.area) || 0;
                 if (!c.cultivo || area <= 0) return;
                 areaTotal += area;
-                var ref = obtenerReferenciaCultivo(c.cultivo);
+                var ref = obtenerReferenciaCultivo(c.cultivo, registroActual.tipoRiego);
                 if (ref) {
                     demandaTotal += calcularDemandaHm3(ref, area);
                 } else {
@@ -773,6 +775,7 @@
         });
         document.getElementById('selectTipoRiego').addEventListener('change', function (e) {
             registroActual.tipoRiego = e.target.value;
+            renderizarFilasCultivo();
             autoguardar();
         });
 
@@ -834,7 +837,7 @@
             var areaTotal = 0, demandaTotal = 0, hayIncompletos = false;
             r.cultivos.filter(function (c) { return c.cultivo && parseFloat(c.area) > 0; }).forEach(function (c) {
                 var area = parseFloat(c.area) || 0;
-                var ref = obtenerReferenciaCultivo(c.cultivo);
+                var ref = obtenerReferenciaCultivo(c.cultivo, registroActual.tipoRiego);
                 var detalle = ref
                     ? (area.toFixed(2) + ' ha · módulo ' + ref.moduloM3Ha + ' m³/ha')
                     : (area.toFixed(2) + ' ha — sin referencia de módulo');
