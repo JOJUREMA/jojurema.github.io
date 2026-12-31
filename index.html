@@ -1147,6 +1147,7 @@
 <script src="assets/supabase/auditoria.js"></script>
 <script src="assets/supabase/presencia.js"></script>
 <script src="assets/core/expediente.js"></script>
+<script src="assets/core/masaAgua.js"></script>
 <script src="assets/core/volumen.js"></script>
 
 <!-- ══ Núcleo compartido (Fase 0 PWA) — mismo código para escritorio y móvil ══ -->
@@ -29010,6 +29011,9 @@ async function exportarG3Excel() {
         body.sidebar-vacio .main-content { grid-template-columns: 1fr; }
         body.sidebar-vacio .sidebar { display: none; }
         .welcome-screen .campo-excel { max-width: 600px; margin: 14px auto 0; }
+        .campo-excel.oculto { display: none !important; }
+        .welcome-screen .ver-excel { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin: 0; font-size: 11px; font-weight: 400; text-transform: none; color: #666; cursor: pointer; }
+        .welcome-screen .ver-excel input { width: auto; margin: 0; }
         body.sidebar-vacio .menu-tarjetas:not(.submenu-reporte) { max-width: none; margin: 18px 0; gap: 16px; padding: 20px; }
         body.sidebar-vacio .menu-tarjetas:not(.submenu-reporte) .tarjeta-menu { min-height: clamp(110px, 19vh, 200px); font-size: 16px; }
         body.sidebar-vacio .menu-tarjetas:not(.submenu-reporte) .icono { font-size: 48px; }
@@ -29086,8 +29090,28 @@ async function exportarG3Excel() {
         const marcaExcel = document.createComment('campo-excel');
         if (campoExcel) { campoExcel.classList.add('campo-excel'); campoExcel.before(marcaExcel); }
 
+        // Con el archivo ya cargado, la caja se oculta; la casilla de arriba a la derecha la vuelve a mostrar
+        const casillaExcel = document.createElement('label');
+        casillaExcel.className = 'ver-excel';
+        casillaExcel.innerHTML = '<input type="checkbox" id="verCargaExcel"> Mostrar carga de Excel';
+        const verExcel = casillaExcel.querySelector('input');
+        verExcel.addEventListener('change', () => repintar());
+        let libroAnterior = null;
+
+        function ocultarExcel() {
+            if (!campoExcel) return;
+            // Huaro no tiene pantalla de inicio donde poner la casilla: allí la caja se queda
+            const cargado = !!workbook && !window._modoHuaro;
+            if (workbook !== libroAnterior) { libroAnterior = workbook; verExcel.checked = false; }
+            const bienvenida = contenido.querySelector(':scope > .welcome-screen');
+            if (cargado && bienvenida) { if (bienvenida.firstElementChild !== casillaExcel) bienvenida.prepend(casillaExcel); }
+            else casillaExcel.remove();
+            campoExcel.classList.toggle('oculto', cargado && !verExcel.checked);
+        }
+
         function ubicarExcel(menu) {
             if (!campoExcel) return;
+            ocultarExcel();
             const ref = menu && (panel.parentElement === menu.parentElement ? panel : menu);
             if (ref) { if (campoExcel.nextElementSibling !== ref) ref.before(campoExcel); }
             else if (campoExcel.previousSibling !== marcaExcel) marcaExcel.after(campoExcel);

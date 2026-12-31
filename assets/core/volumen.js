@@ -29,11 +29,29 @@
             return r.programaciones;
         },
         async entregas(clave, desde, hasta) {
-            const { data, error } = await cliente().from('volumen_entregado')
-                .select('toma_nombre, cultivo, semana_inicio, volumen_m3')
-                .eq('comision_id', await comisionId(clave)).gte('semana_inicio', desde).lte('semana_inicio', hasta);
-            if (error) throw new Error(error.message);
-            return data || [];
+            const id = await comisionId(clave);
+            const todas = [];
+            // Supabase entrega 1000 filas por consulta: se pide por páginas
+            for (let i = 0; ; i += 1000) {
+                const { data, error } = await cliente().from('volumen_entregado')
+                    .select('toma_nombre, cultivo, semana_inicio, volumen_m3')
+                    .eq('comision_id', id).gte('semana_inicio', desde).lte('semana_inicio', hasta)
+                    .order('id').range(i, i + 999);
+                if (error) throw new Error(error.message);
+                todas.push(...(data || []));
+                if (!data || data.length < 1000) return todas;
+            }
+        },
+        /** Usuarios del G-3 de esas programaciones: [{programacion_id, cultivo, usuarios}] */
+        async usuarios(ids) {
+            const todas = [];
+            for (let i = 0; i < ids.length; i += 50) {
+                const { data, error } = await cliente().from('usuarios_g3_seleccionados')
+                    .select('programacion_id, cultivo, usuarios').in('programacion_id', ids.slice(i, i + 50));
+                if (error) throw new Error(error.message);
+                todas.push(...(data || []));
+            }
+            return todas;
         },
         /** volumen null = borrar el registro. */
         async guardar(clave, semana, toma, cultivo, volumen) {
@@ -105,6 +123,17 @@
     }
 
     /**
+     * Módulo de UNA campaña en m³/ha. Los cultivos de 12 meses tienen en la tabla
+     * el total del año, así que se toma su tramo de la curva (chica o grande).
+     */
+    function moduloCampania(cultivo, chica) {
+        const ref = window.obtenerReferenciaCultivo ? window.obtenerReferenciaCultivo(cultivo) : null;
+        if (!ref) return null;
+        const curva = ref.periodoMeses >= 12 ? window.obtenerCurvaMensual?.(cultivo) : null;
+        return curva ? curva.slice(chica ? 0 : 5, chica ? 5 : 12).reduce((s, v) => s + v, 0) : ref.moduloM3Ha;
+    }
+
+    /**
      * Consumo de cada cultivo hasta la semana elegida.
      * semanas: [{semana, filas (abrirPorCultivo)}]; entregas: registros del año agrícola hasta esa semana.
      * El área de un cultivo en una toma es la mayor programada en una semana.
@@ -113,11 +142,7 @@
         const c = campaniaDe(semana);
         const datos = new Map();
         const dato = (cultivo) => {
-            if (!datos.has(cultivo)) {
-                const ref = window.obtenerReferenciaCultivo ? window.obtenerReferenciaCultivo(cultivo) : null;
-                const permanente = !!ref && ref.periodoMeses >= 12;
-                datos.set(cultivo, { cultivo, ref, desde: permanente ? c.inicioAnio : c.inicioCampania, permanente, areas: new Map(), consumido: null });
-            }
+            if (!datos.has(cultivo)) datos.set(cultivo, { cultivo, desde: c.inicioCampania, areas: new Map(), consumido: null });
             return datos.get(cultivo);
         };
         semanas.forEach((s) => s.filas.forEach((f) => {
@@ -130,13 +155,13 @@
         });
         return [...datos.values()].filter((d) => d.areas.size || d.consumido !== null).map((d) => {
             const area = [...d.areas.values()].reduce((s, a) => s + a, 0);
-            const modulo = d.ref ? d.ref.moduloM3Ha : null;
+            const modulo = moduloCampania(d.cultivo, c.chica);
             const dotacion = modulo && area > 0 ? area * modulo : null;
             let alaFecha = null;
             if (dotacion !== null) {
                 const curva = window.obtenerCurvaMensual?.(d.cultivo) || Array(12).fill(1);
-                const desde = d.permanente || c.chica ? 0 : 5;
-                const hasta = d.permanente ? 12 : c.chica ? 5 : 12;
+                const desde = c.chica ? 0 : 5;
+                const hasta = c.chica ? 5 : 12;
                 const total = curva.slice(desde, hasta).reduce((s, v) => s + v, 0);
                 const corrido = curva.slice(desde, c.mesAgricola + 1).reduce((s, v) => s + v, 0);
                 if (total > 0) alaFecha = (dotacion * corrido) / total;
@@ -198,7 +223,7 @@
         const color = { 'EXCEDIDO': '#b42318', 'ADELANTADO': '#a15c00', 'DENTRO DEL MÓDULO': '#2f7d4f' };
         document.getElementById('volSeguimiento').innerHTML = `
             <h4 style="margin:18px 0 4px;">SEGUIMIENTO POR CULTIVO · ${campaniaDe(estado.semana).nombre}</h4>
-            <p class="vol-nota">Acumulado hasta la semana elegida. Área: la mayor programada en una semana por toma. Cultivos de 12 meses: desde agosto.</p>
+            <p class="vol-nota">Acumulado de la campaña hasta la semana elegida. Área: la mayor programada en una semana por toma.</p>
             <div style="overflow-x:auto;"><table class="vol-tabla">
             <thead><tr><th>CULTIVO</th><th>ÁREA (ha)</th><th>MASA DE AGUA / MÓDULO (m³/ha)</th><th>DOTACIÓN (m³)</th><th>A LA FECHA (m³)</th><th>CONSUMIDO (m³)</th><th>CONSUMIDO (m³/ha)</th><th>SALDO (m³)</th><th>AVANCE</th><th>SITUACIÓN</th></tr></thead>
             <tbody>${lista.map((f) => `<tr>
@@ -206,6 +231,58 @@
                 <td>${num(f.consumido)}</td><td>${num(f.porHa)}</td><td>${num(f.saldo)}</td><td>${pct(f.porcentaje)}</td>
                 <td style="font-weight:700;color:${color[f.situacion] || '#666'}">${f.situacion}</td></tr>`).join('')}</tbody>
             </table></div>`;
+    }
+
+    const tabla = (cabeceras, filas, pie) => `<div style="overflow-x:auto;"><table class="vol-tabla">
+        <thead><tr>${cabeceras.map((c) => `<th>${c}</th>`).join('')}</tr></thead>
+        <tbody>${filas || `<tr><td colspan="${cabeceras.length}">Sin datos en esta campaña.</td></tr>`}</tbody>${pie ? `<tfoot>${pie}</tfoot>` : ''}</table></div>`;
+    const celdas = (valores) => valores.map((v) => `<td>${v}</td>`).join('');
+    const rojo = (v) => (hay(v) && v < 0 ? `<span style="color:#b42318;font-weight:700">${num(v)}</span>` : num(v));
+
+    function pintarComision() {
+        const c = campaniaDe(estado.semana);
+        const fuentes = window.CusshmiMasa.saldoComision(estado.clave, c.nombre, c.inicioCampania, estado.semanas, estado.entregas);
+        const zona = document.getElementById('volComision');
+        if (!fuentes) { zona.innerHTML = `<p>No hay masa de agua aprobada cargada para la ${c.nombre} en esta comisión.</p>`; return; }
+        const meses = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+        zona.innerHTML = `<h4>MASA DE AGUA APROBADA · ${c.nombre} (m³)</h4>`
+            + tabla(['FUENTE', 'APROBADO', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO', 'AVANCE'], fuentes.map((f) => `<tr>${celdas([
+                f.nombre, num(f.aprobado), num(f.programado), num(f.distribuido), rojo(f.saldo), pct((f.distribuido * 100) / f.aprobado)])}</tr>`).join(''))
+            + fuentes.map((f) => `<h4>${f.nombre}</h4>
+                <p class="vol-nota">Tomas: ${f.tomas.length ? f.tomas.map(esc).join(', ') : 'ninguna todavía'}</p>`
+                + tabla(['SEMANA', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO DE LA MASA'], f.porSemana.map((s) => `<tr>${celdas([
+                    fecha(s.semana), num(s.programado), num(s.distribuido), rojo(s.saldo)])}</tr>`).join(''))
+                + '<div style="height:8px"></div>'
+                + tabla(['MES', 'APROBADO', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO DEL MES'], f.porMes.map((m) => `<tr>${celdas([
+                    meses[Number(m.mes.slice(5)) - 1], num(m.aprobado), num(m.programado), num(m.distribuido), rojo(m.aprobado - m.distribuido)])}</tr>`).join(''))).join('');
+    }
+
+    function pintarTomas() {
+        const c = campaniaDe(estado.semana);
+        const lista = window.CusshmiMasa.saldoTomas(c.inicioCampania, estado.semanas, estado.entregas, (x) => moduloCampania(x, c.chica));
+        document.getElementById('volTomas').innerHTML = `<h4>SALDO POR TOMA · ${c.nombre} (m³)</h4>`
+            + tabla(['TOMA', 'ÁREA (ha)', 'SEGÚN MÓDULO', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO'], lista.map((t) => `<tr>${celdas([
+                esc(t.toma), num(t.area), num(t.dotacion), num(t.programado), num(t.distribuido), rojo(t.saldo)])}</tr>`).join(''));
+    }
+
+    function pintarUsuarios() {
+        const c = campaniaDe(estado.semana);
+        const r = window.CusshmiMasa.saldoUsuarios(c.inicioCampania, estado.semanas, estado.entregas, estado.selecciones, (x) => moduloCampania(x, c.chica));
+        const texto = (document.getElementById('volBuscar')?.value || '').trim().toUpperCase();
+        const ver = r.lista.filter((u) => !texto || (u.nombre + ' ' + u.uc + ' ' + u.toma + ' ' + u.cultivo).toUpperCase().includes(texto));
+        const zona = document.getElementById('volUsuariosTabla');
+        const aviso = r.sinReparto.length
+            ? `<p class="vol-nota" style="color:#a15c00">Sin usuarios en el G-3 para repartir: ${r.sinReparto.map((g) => esc(g.toma + ' · ' + g.cultivo + ' (' + fecha(g.semana) + ')')).join(', ')}.</p>` : '';
+        zona.innerHTML = aviso + tabla(['TOMA', 'USUARIO', 'U.C.', 'CULTIVO', 'ÁREA (ha)', 'SEGÚN MÓDULO', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO'],
+            ver.slice(0, 300).map((u) => `<tr>${celdas([esc(u.toma), esc(u.nombre), esc(u.uc), esc(u.cultivo), num(u.area), num(u.dotacion), num(u.programado), num(u.distribuido), rojo(u.saldo)])}</tr>`).join(''))
+            + (ver.length > 300 ? `<p class="vol-nota">Se muestran 300 de ${ver.length}; usa el buscador.</p>` : '');
+    }
+
+    function pintarSaldos() { pintarSeguimiento(); pintarComision(); pintarTomas(); pintarUsuarios(); }
+
+    function verPestania(cual) {
+        document.querySelectorAll('#modalVolumen [data-vista]').forEach((d) => { d.hidden = d.dataset.vista !== cual; });
+        document.querySelectorAll('#modalVolumen [data-pestania]').forEach((b) => b.classList.toggle('activa', b.dataset.pestania === cual));
     }
 
     /** Refleja en el acumulado lo que se acaba de guardar, sin volver a consultar. */
@@ -216,7 +293,7 @@
 
     function pintarTabla() {
         const zona = document.getElementById('volTabla');
-        if (!estado.filas.length) { zona.innerHTML = '<p>No hay cultivos programados en esta semana.</p>'; pintarSeguimiento(); return; }
+        if (!estado.filas.length) { zona.innerHTML = '<p>No hay cultivos programados en esta semana.</p>'; pintarSaldos(); return; }
         const puede = typeof esAdminOProgramador !== 'undefined' && esAdminOProgramador;
         zona.innerHTML = `<div style="overflow-x:auto;"><table class="vol-tabla">
             <thead><tr><th>TOMA</th><th>CULTIVO</th><th>ÁREA (ha)</th><th>PROGRAMADO (m³)</th><th>ENTREGADO (m³)</th><th>DIFERENCIA (m³)</th><th>CUMPLIMIENTO</th></tr></thead>
@@ -244,7 +321,7 @@
                     if (estado.semana !== semana) return;
                     input.value = volumen === null ? '' : num(volumen);
                     actualizarCalculos();
-                    pintarSeguimiento();
+                    pintarSaldos();
                     mensaje('✔ Guardado: ' + f.toma + ' · ' + f.cultivo);
                 } catch (e) {
                     input.value = anterior;
@@ -253,26 +330,34 @@
             };
         });
         actualizarCalculos();
-        pintarSeguimiento();
+        pintarSaldos();
     }
 
     async function elegirSemana(semana) {
         estado.semana = semana;
         estado.filas = [];
         document.getElementById('volTabla').innerHTML = '<p>Cargando…</p>';
-        document.getElementById('volSeguimiento').innerHTML = '';
+        ['volSeguimiento', 'volComision', 'volTomas', 'volUsuariosTabla'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
         mensaje('');
         try {
             const { clave } = estado;
             const desde = campaniaDe(semana).inicioAnio;
             const previas = estado.lista.map((s) => s.semanaInicio).filter((s) => s >= desde && s <= semana);
+            const origen = new Map(); // programacion_id → {semana, toma}
             const [semanas, entregas] = await Promise.all([
-                Promise.all(previas.map(async (s) => ({ semana: s, filas: abrirPorCultivo(await api.programado(clave, s)) }))),
+                Promise.all(previas.map(async (s) => {
+                    const progs = await api.programado(clave, s);
+                    progs.forEach((p) => origen.set(p.programacionId, { semana: s, toma: p.toma }));
+                    return { semana: s, filas: abrirPorCultivo(progs) };
+                })),
                 api.entregas(clave, desde, semana),
             ]);
+            const selecciones = (await api.usuarios([...origen.keys()].filter(Boolean)))
+                .map((s) => ({ ...origen.get(s.programacion_id), cultivo: s.cultivo, usuarios: s.usuarios }));
             if (!estado || estado.semana !== semana) return; // el usuario ya cambió de semana
             estado.semanas = semanas;
             estado.entregas = entregas;
+            estado.selecciones = selecciones;
             estado.filas = filasSemana(semanas.find((s) => s.semana === semana)?.filas || [], entregas.filter((e) => e.semana_inicio === semana));
             pintarTabla();
         } catch (e) {
@@ -299,6 +384,9 @@
                 .vol-tabla tfoot td{font-weight:700;background:#eef4fc}
                 .vol-tabla input{width:110px;padding:5px;text-align:right;border:1px solid #b7bfca;border-radius:5px}
                 .vol-nota{font-size:11px;color:#666;margin:0 0 8px}
+                #modalVolumen h4{margin:14px 0 4px}
+                .vol-pest{padding:7px 14px;border:1px solid #003876;background:#fff;color:#003876;border-radius:4px;font-weight:600;cursor:pointer}
+                .vol-pest.activa{background:#003876;color:#fff}
             </style>
             <h3>💧 Volumen Distribuido</h3>
             <p class="vol-nota">Entrega real por toma y cultivo, contra lo programado y contra el módulo de riego.</p>
@@ -308,12 +396,25 @@
                 <button type="button" id="volCerrar" style="padding:7px 18px;background:#003876;color:#fff;border:none;border-radius:4px;font-weight:600;cursor:pointer;">Cerrar</button>
             </div>
             <div id="volEstado" role="status" style="font-size:12px;min-height:18px;text-align:center;"></div>
-            <div id="volTabla"><p>Cargando…</p></div>
-            <div id="volSeguimiento"></div>
+            <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
+                ${[['entrega', 'Entrega semanal'], ['comision', 'Comisión'], ['toma', 'Por toma'], ['usuario', 'Por usuario']]
+                    .map(([v, t]) => `<button type="button" class="vol-pest" data-pestania="${v}">${t}</button>`).join('')}
+            </div>
+            <div data-vista="entrega"><div id="volTabla"><p>Cargando…</p></div><div id="volSeguimiento"></div></div>
+            <div data-vista="comision"><div id="volComision"></div></div>
+            <div data-vista="toma"><div id="volTomas"></div></div>
+            <div data-vista="usuario">
+                <input type="text" id="volBuscar" placeholder="Buscar por usuario, U.C., toma o cultivo" style="width:100%;padding:8px;margin:6px 0;border:1px solid #b7bfca;border-radius:6px;">
+                <p class="vol-nota">Lo de cada toma y cultivo se reparte entre los usuarios del G-3 de la semana según sus hectáreas.</p>
+                <div id="volUsuariosTabla"></div>
+            </div>
         </div>`;
         document.body.appendChild(m);
         document.getElementById('volCerrar').onclick = cerrar;
-        estado = { clave, semana: null, lista: [], filas: [], semanas: [], entregas: [] };
+        m.querySelectorAll('[data-pestania]').forEach((b) => { b.onclick = () => verPestania(b.dataset.pestania); });
+        document.getElementById('volBuscar').oninput = () => { if (estado?.semana) pintarUsuarios(); };
+        verPestania('entrega');
+        estado = { clave, semana: null, lista: [], filas: [], semanas: [], entregas: [], selecciones: [] };
         const sel = document.getElementById('volSemana');
         try {
             const lista = await api.semanas(clave);
@@ -332,5 +433,5 @@
         }
     }
 
-    window.CusshmiVolumen = { abrir, api, abrirPorCultivo, filasSemana, seguimiento, campaniaDe, leerVolumen };
+    window.CusshmiVolumen = { abrir, api, abrirPorCultivo, filasSemana, seguimiento, moduloCampania, campaniaDe, leerVolumen };
 })();
