@@ -28951,7 +28951,7 @@ async function exportarG3Excel() {
         .menu-tarjetas .tarjeta-secundaria { min-height: 0; flex-direction: row; grid-column: span 2; }
         .menu-tarjetas .tarjeta-secundaria .icono { font-size: 18px; }
         /* Submenú de "Generar Reporte": botones compactos, en una sola fila y centrados */
-        .menu-tarjetas.submenu-reporte { display: flex; justify-content: center; flex-wrap: wrap; width: fit-content;
+        .menu-tarjetas.submenu-reporte { display: flex; justify-content: center; flex-wrap: wrap; width: fit-content; max-width: 100%;
             margin-left: auto; margin-right: auto; padding: 10px; }
         .menu-tarjetas.submenu-reporte .tarjeta-menu { flex-direction: row; min-height: 0; gap: 8px; padding: 9px 18px; border-radius: 8px; }
         .menu-tarjetas.submenu-reporte .icono { font-size: 17px; }
@@ -28977,7 +28977,7 @@ async function exportarG3Excel() {
         let grupoAbierto = null; // id del botón principal del grupo que se está mostrando
         const GRUPOS = [
             { ids: ['btnAbrirPadronA1', 'btnSincronizarPadron'], icono: '🧾', rotulo: 'Identificación y Registro', ayuda: 'Padrón A-1 y sincronización del padrón' },
-            { ids: ['btnAvanceSiembra', 'btnOrdenRiego'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA y Orden de Riego' },
+            { ids: ['btnAvanceSiembra', 'btnOrdenRiego', 'btnAccederConsolidado'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA, Orden de Riego y Avance de siembra' },
             { ids: ['btnUsuariosConectados', 'btnNotificaciones'], icono: '🛡️', rotulo: 'Administrador', ayuda: 'Usuarios conectados y Notificaciones' }
         ];
 
@@ -29049,8 +29049,8 @@ async function exportarG3Excel() {
             // Grupos: la tarjeta principal abre el botón propio y el que va "dentro" de él
             const grupos = GRUPOS.map(g => ({ ...g,
                 principal: botones.find(b => b.id === g.ids[0]),
-                dentro: botones.find(b => b.id === g.ids[1]) }))
-                .filter(g => g.principal && g.dentro);
+                dentro: g.ids.slice(1).map(id => botones.find(b => b.id === id)).filter(Boolean) }))
+                .filter(g => g.principal && g.dentro.length);
             const abierto = grupos.find(g => g.ids[0] === grupoAbierto);
             if (!generar) enReportes = false;
             if (!abierto) grupoAbierto = null;
@@ -29071,10 +29071,10 @@ async function exportarG3Excel() {
             }
             devolverCampos();
             if (abierto) {
-                menu.replaceChildren(crearTarjeta(abierto.principal), crearTarjeta(abierto.dentro), volver());
+                menu.replaceChildren(crearTarjeta(abierto.principal), ...abierto.dentro.map(crearTarjeta), volver());
                 return;
             }
-            const incluidos = grupos.map(g => g.dentro);
+            const incluidos = grupos.flatMap(g => g.dentro);
             menu.replaceChildren(...botones.filter(b => b !== consolidado && !incluidos.includes(b)).map(b => {
                 if (b === generar) {
                     const tarjeta = crearBoton('🔍', 'Generar Reporte', () => { enReportes = true; repintar(); });
