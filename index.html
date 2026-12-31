@@ -1147,6 +1147,7 @@
 <script src="assets/supabase/auditoria.js"></script>
 <script src="assets/supabase/presencia.js"></script>
 <script src="assets/core/expediente.js"></script>
+<script src="assets/core/volumen.js"></script>
 
 <!-- ══ Núcleo compartido (Fase 0 PWA) — mismo código para escritorio y móvil ══ -->
 <script src="assets/core/clasificacion.js"></script>
@@ -1349,6 +1350,9 @@
                 </button>
                 <button class="btn btn-primary" id="btnAvanceSiembra" disabled>
                     📅 Programar PDA
+                </button>
+                <button class="btn btn-primary" id="btnVolumenDistribuido" onclick="CusshmiVolumen.abrir()" title="Programado en el PDA y entrega real, por toma y semana">
+                    💧 Volumen Distribuido
                 </button>
                 <button class="btn btn-primary solo-admin" id="btnSincronizarPadron" disabled onclick="sincronizarPadronASupabase()" title="Sube el padrón (nombre, deuda, cultivos) a Supabase para que el módulo móvil 'Condición del Usuario' pueda consultarlo">
                     📡 Sincronizar Padrón (TOMAS)
@@ -3598,7 +3602,7 @@ const COMISIONES = {
             '#tomaSelect', '#tipoReporte', '#cultivoFiltro', '#deudaMinima',
             '#btnGenerar', '#btnConsolidado', '#btnAvanceSiembra', '#btnSincronizarPadron',
             '#btnSincronizarPadronA1', '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario',
-            '#btnAccederConsolidado', '#btnResumenCultivos', '#btnExpediente',
+            '#btnAccederConsolidado', '#btnResumenCultivos', '#btnExpediente', '#btnVolumenDistribuido',
         ];
 
         function _huaroInyectarEstilo() {
@@ -29146,11 +29150,13 @@ async function exportarG3Excel() {
                 t.classList.add('tarjeta-secundaria');
                 return t;
             };
+            // "Resumen por Cultivo" va dentro de "Generar Reporte"
+            const resumen = generar && botones.find(b => b.id === 'btnResumenCultivos');
             if (enReportes) {
                 if (panel.nextElementSibling !== menu) bienvenida.insertBefore(panel, menu);
                 if (campos[0]?.parentElement !== panel) panel.append(...campos);
                 // Un solo botón: el consolidado se elige en la lista de tomas ("TODAS LAS TOMAS")
-                menu.replaceChildren(alGenerar(generar), volver());
+                menu.replaceChildren(alGenerar(generar), ...(resumen ? [crearTarjeta(resumen)] : []), volver());
                 return;
             }
             devolverCampos();
@@ -29164,7 +29170,7 @@ async function exportarG3Excel() {
                 return;
             }
             const incluidos = grupos.flatMap(g => g.dentro);
-            menu.replaceChildren(...botones.filter(b => b !== consolidado && !incluidos.includes(b)).map(b => {
+            menu.replaceChildren(...botones.filter(b => b !== consolidado && b !== resumen && !incluidos.includes(b)).map(b => {
                 if (b === generar) {
                     const tarjeta = crearBoton('🔍', 'Generar Reporte', () => { enReportes = true; repintar(); });
                     tarjeta.title = 'Elegir toma, filtros y tipo de reporte';
