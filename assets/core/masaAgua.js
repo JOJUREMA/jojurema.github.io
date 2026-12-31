@@ -86,10 +86,18 @@
         });
     }
 
+    // "000000", "000S/C" o "-" no identifican a nadie: ahí manda el nombre
     const claveUsuario = (u) => {
         const uc = String(u.unidadCatastral || '').trim();
-        return uc && uc !== '-' ? 'UC|' + uc : 'NOM|' + String(u.nombre || '').trim().toUpperCase();
+        return uc && uc !== '-' && !/^0+(S\/C)?$/i.test(uc) ? 'UC|' + uc : 'NOM|' + String(u.nombre || '').replace(/^[,;\s]+/, '').replace(/\s+/g, ' ').trim().toUpperCase();
     };
+
+    /** Hectáreas del detalle por usuario que trae el SIGA (cada predio una vez). */
+    function areaDetalle(detalle) {
+        const predios = new Map();
+        (detalle || []).forEach((d) => predios.set([d.usuario, d.predio, d.uc].join('|'), Number(d.area) || 0));
+        return [...predios.values()].reduce((s, a) => s + a, 0);
+    }
 
     /**
      * Saldo por usuario. Lo programado y lo distribuido a cada toma y cultivo se
@@ -109,8 +117,11 @@
         semanas.filter((s) => s.semana >= inicio).forEach((s) => s.filas.forEach((f) => {
             grupo(s.semana, f.toma, f.cultivo).programado += f.programado;
         }));
+        const conDetalle = [];
         entregas.filter((e) => e.semana_inicio >= inicio).forEach((e) => {
-            grupo(e.semana_inicio, e.toma_nombre, norm(e.cultivo)).distribuido += Number(e.volumen_m3);
+            // Con detalle del SIGA ya se sabe cuánto recibió cada uno: no se reparte
+            if (e.detalle?.length) conDetalle.push(e);
+            else grupo(e.semana_inicio, e.toma_nombre, norm(e.cultivo)).distribuido += Number(e.volumen_m3);
         });
         grupos.forEach((g) => {
             const sel = selecciones.find((s) => s.semana === g.semana && s.toma === g.toma && norm(s.cultivo) === g.cultivo);
@@ -134,6 +145,24 @@
                 usuarios.set(k, x);
             });
         });
+        conDetalle.forEach((e) => {
+            const cultivo = norm(e.cultivo);
+            const porUsuario = new Map();
+            e.detalle.forEach((d) => {
+                const u = { nombre: d.usuario, unidadCatastral: d.uc };
+                const k = e.toma_nombre + '|' + cultivo + '|' + claveUsuario(u);
+                const p = porUsuario.get(k) || { u, volumen: 0, detalle: [] };
+                p.volumen += Number(d.volumen);
+                p.detalle.push(d);
+                porUsuario.set(k, p);
+            });
+            porUsuario.forEach((p, k) => {
+                const x = usuarios.get(k) || { toma: e.toma_nombre, cultivo, nombre: p.u.nombre, uc: p.u.unidadCatastral || '-', area: 0, programado: 0, distribuido: 0 };
+                x.area = Math.max(x.area, areaDetalle(p.detalle));
+                x.distribuido += p.volumen;
+                usuarios.set(k, x);
+            });
+        });
         const lista = [...usuarios.values()].map((x) => {
             const m = modulo(x.cultivo, x.toma);
             const dotacion = m ? x.area * m : null;
@@ -154,7 +183,11 @@
             t.areas.set(f.cultivo, Math.max(t.areas.get(f.cultivo) || 0, f.area));
             t.programado += f.programado;
         }));
-        entregas.filter((e) => e.semana_inicio >= inicio).forEach((e) => { toma(e.toma_nombre).distribuido += Number(e.volumen_m3); });
+        entregas.filter((e) => e.semana_inicio >= inicio).forEach((e) => {
+            const t = toma(e.toma_nombre), cultivo = String(e.cultivo || '').trim().toUpperCase(), area = areaDetalle(e.detalle);
+            t.distribuido += Number(e.volumen_m3);
+            if (area) t.areas.set(cultivo, Math.max(t.areas.get(cultivo) || 0, area));
+        });
         return [...tomas.values()].map((t) => {
             let area = 0, dotacion = 0, sinModulo = false;
             t.areas.forEach((a, cultivo) => {
@@ -167,5 +200,5 @@
         }).sort((a, b) => a.toma.localeCompare(b.toma, 'es'));
     }
 
-    window.CusshmiMasa = { MASA, MODULO_PERMANENTE, riegoPermanente, fuenteDeToma, saldoComision, saldoTomas, saldoUsuarios };
+    window.CusshmiMasa = { MASA, areaDetalle, MODULO_PERMANENTE, riegoPermanente, fuenteDeToma, saldoComision, saldoTomas, saldoUsuarios };
 })();
