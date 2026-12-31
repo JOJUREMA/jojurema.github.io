@@ -29041,6 +29041,12 @@ async function exportarG3Excel() {
             const botones = [...sidebar.querySelectorAll(':scope > .btn'), ...cabecera.querySelectorAll(':scope > button')]
                 .filter(b => b.id && visible(b));
             botones.sort((a, b) => SECUNDARIOS.includes(a.id) - SECUNDARIOS.includes(b.id));
+            // "Sinceramiento de Áreas" va antes de "Limpiar Datos"
+            const sincer = botones.findIndex(b => b.id === 'btnSinceramiento');
+            if (sincer >= 0 && botones.some(b => b.id === 'btnLimpiar')) {
+                const [tarjetaSincer] = botones.splice(sincer, 1);
+                botones.splice(botones.findIndex(b => b.id === 'btnLimpiar'), 0, tarjetaSincer);
+            }
 
             // "Reporte Consolidado" no tiene tarjeta propia: es la opción "TODAS LAS TOMAS" de la lista
             const generar = botones.find(b => b.id === 'btnGenerar');
