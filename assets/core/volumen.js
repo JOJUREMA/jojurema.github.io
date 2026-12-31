@@ -1,7 +1,10 @@
 /**
- * Volumen distribuido: lo programado en el PDA contra la entrega real, por
- * toma y semana. Lo programado se toma igual que en el Anexo G-2
- * (turno.volumenProgramado y, si no hay turno, el volumen autorizado).
+ * Volumen distribuido: entrega real por toma, cultivo y semana, contra lo
+ * programado en el PDA; y seguimiento del consumo de cada cultivo contra su
+ * módulo de riego (assets/core/modulosRiego.js).
+ *
+ * Campañas: chica agosto–diciembre, grande enero–julio. Los cultivos de 12
+ * meses se controlan en el año agrícola completo (agosto–julio).
  */
 (function () {
     'use strict';
@@ -20,63 +23,141 @@
             if (!r.ok) throw new Error('No se pudieron leer las semanas programadas.');
             return r.semanas;
         },
-        async cargar(clave, semana) {
-            const prog = await window.CusshmiDatos.cargarTodasLasProgramaciones(clave, semana);
-            if (!prog.ok) throw new Error('No se pudo leer lo programado.');
-            const { data, error } = await cliente().from('volumen_entregado')
-                .select('toma_nombre, volumen_m3')
-                .eq('comision_id', await comisionId(clave)).eq('semana_inicio', semana);
-            if (error) throw new Error(error.message);
-            return { programaciones: prog.programaciones, entregas: data || [] };
+        async programado(clave, semana) {
+            const r = await window.CusshmiDatos.cargarTodasLasProgramaciones(clave, semana);
+            if (!r.ok) throw new Error('No se pudo leer lo programado.');
+            return r.programaciones;
         },
-        /** volumen null = borrar el registro de esa toma. */
-        async guardar(clave, semana, toma, volumen) {
+        async entregas(clave, desde, hasta) {
+            const { data, error } = await cliente().from('volumen_entregado')
+                .select('toma_nombre, cultivo, semana_inicio, volumen_m3')
+                .eq('comision_id', await comisionId(clave)).gte('semana_inicio', desde).lte('semana_inicio', hasta);
+            if (error) throw new Error(error.message);
+            return data || [];
+        },
+        /** volumen null = borrar el registro. */
+        async guardar(clave, semana, toma, cultivo, volumen) {
             const id = await comisionId(clave);
             if (volumen === null) {
                 const { error } = await cliente().from('volumen_entregado').delete()
-                    .eq('comision_id', id).eq('semana_inicio', semana).eq('toma_nombre', toma);
+                    .eq('comision_id', id).eq('semana_inicio', semana).eq('toma_nombre', toma).eq('cultivo', cultivo);
                 if (error) throw new Error(error.message);
                 return;
             }
             const { data: sesion } = await cliente().auth.getSession();
             const { error } = await cliente().from('volumen_entregado').upsert({
-                comision_id: id, toma_nombre: toma, semana_inicio: semana, volumen_m3: volumen,
+                comision_id: id, toma_nombre: toma, cultivo, semana_inicio: semana, volumen_m3: volumen,
                 registrado_por: sesion?.session?.user?.id || null, registrado_en: new Date().toISOString(),
-            }, { onConflict: 'comision_id,toma_nombre,semana_inicio' });
+            }, { onConflict: 'comision_id,toma_nombre,semana_inicio,cultivo' });
             if (error) throw new Error(error.message);
         },
     };
 
-    function filas(programaciones, entregas) {
+    const nombreCultivo = (c) => String(c || '').trim().toUpperCase();
+    const llave = (toma, cultivo) => toma + '|' + cultivo;
+
+    /** Lo programado de una semana, abierto por cultivo: [{toma, cultivo, area, programado}] */
+    function abrirPorCultivo(programaciones) {
         const mapa = new Map();
         programaciones.forEach((p) => {
+            const cultivos = p.datos?.cultivos || [];
             const delTurno = Number(p.turno?.volumenProgramado);
-            mapa.set(p.toma, { toma: p.toma, programado: delTurno > 0 ? delTurno : Number(p.datos?.totalVolCorregido) || 0, entregado: null });
+            const total = delTurno > 0 ? delTurno : Number(p.datos?.totalVolCorregido) || 0;
+            const base = cultivos.reduce((s, c) => s + (Number(c.volCorregido) || 0), 0);
+            cultivos.forEach((c) => {
+                const cultivo = nombreCultivo(c.cultivo);
+                const k = llave(p.toma, cultivo);
+                const f = mapa.get(k) || { toma: p.toma, cultivo, area: 0, programado: 0 };
+                f.area += Number(c.areaSemana) || 0;
+                // Mismo total que el Anexo G-2, repartido según el volumen de cada cultivo
+                f.programado += base > 0 ? (total * (Number(c.volCorregido) || 0)) / base : 0;
+                mapa.set(k, f);
+            });
         });
-        entregas.forEach((e) => {
-            const f = mapa.get(e.toma_nombre) || { toma: e.toma_nombre, programado: 0, entregado: null };
-            f.entregado = Number(e.volumen_m3);
-            mapa.set(e.toma_nombre, f);
-        });
-        return [...mapa.values()].sort((a, b) => a.toma.localeCompare(b.toma, 'es'));
+        return [...mapa.values()];
     }
 
-    /** El porcentaje solo compara las tomas que ya tienen entrega registrada. */
-    function totales(lista) {
-        const con = lista.filter((f) => f.entregado !== null);
-        const suma = (l, k) => l.reduce((s, f) => s + f[k], 0);
-        const base = suma(con, 'programado');
+    /** Filas de la semana elegida: lo programado más lo entregado (aunque no estuviera programado). */
+    function filasSemana(programado, entregas) {
+        const mapa = new Map(programado.map((f) => [llave(f.toma, f.cultivo), { ...f, entregado: null }]));
+        entregas.forEach((e) => {
+            const cultivo = nombreCultivo(e.cultivo);
+            const k = llave(e.toma_nombre, cultivo);
+            const f = mapa.get(k) || { toma: e.toma_nombre, cultivo, area: 0, programado: 0, entregado: null };
+            f.entregado = Number(e.volumen_m3);
+            mapa.set(k, f);
+        });
+        return [...mapa.values()].sort((a, b) => a.toma.localeCompare(b.toma, 'es') || a.cultivo.localeCompare(b.cultivo, 'es'));
+    }
+
+    /** Año agrícola y campaña de una fecha ISO. */
+    function campaniaDe(iso) {
+        const anio = Number(iso.slice(0, 4)), mes = Number(iso.slice(5, 7));
+        const inicio = mes >= 8 ? anio : anio - 1;
+        const chica = mes >= 8;
         return {
-            programado: suma(lista, 'programado'),
-            entregado: con.length ? suma(con, 'entregado') : null,
-            diferencia: con.length ? suma(con, 'entregado') - base : null,
-            porcentaje: base > 0 ? (suma(con, 'entregado') * 100) / base : null,
-            registradas: con.length,
+            inicioAnio: `${inicio}-08-01`,
+            inicioCampania: chica ? `${inicio}-08-01` : `${inicio + 1}-01-01`,
+            chica,
+            mesAgricola: (mes + 4) % 12, // agosto = 0 … julio = 11
+            nombre: chica ? `CAMPAÑA CHICA ${inicio}-II` : `CAMPAÑA GRANDE ${inicio + 1}-I`,
         };
     }
 
-    const num = (v) => (v === null ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    const pct = (v) => (v === null ? '-' : v.toFixed(2) + ' %');
+    /**
+     * Consumo de cada cultivo hasta la semana elegida.
+     * semanas: [{semana, filas (abrirPorCultivo)}]; entregas: registros del año agrícola hasta esa semana.
+     * El área de un cultivo en una toma es la mayor programada en una semana.
+     */
+    function seguimiento(semanas, entregas, semana) {
+        const c = campaniaDe(semana);
+        const datos = new Map();
+        const dato = (cultivo) => {
+            if (!datos.has(cultivo)) {
+                const ref = window.obtenerReferenciaCultivo ? window.obtenerReferenciaCultivo(cultivo) : null;
+                const permanente = !!ref && ref.periodoMeses >= 12;
+                datos.set(cultivo, { cultivo, ref, desde: permanente ? c.inicioAnio : c.inicioCampania, permanente, areas: new Map(), consumido: null });
+            }
+            return datos.get(cultivo);
+        };
+        semanas.forEach((s) => s.filas.forEach((f) => {
+            const d = dato(f.cultivo);
+            if (s.semana >= d.desde) d.areas.set(f.toma, Math.max(d.areas.get(f.toma) || 0, f.area));
+        }));
+        entregas.forEach((e) => {
+            const d = dato(nombreCultivo(e.cultivo));
+            if (e.semana_inicio >= d.desde) d.consumido = (d.consumido || 0) + Number(e.volumen_m3);
+        });
+        return [...datos.values()].filter((d) => d.areas.size || d.consumido !== null).map((d) => {
+            const area = [...d.areas.values()].reduce((s, a) => s + a, 0);
+            const modulo = d.ref ? d.ref.moduloM3Ha : null;
+            const dotacion = modulo && area > 0 ? area * modulo : null;
+            let alaFecha = null;
+            if (dotacion !== null) {
+                const curva = window.obtenerCurvaMensual?.(d.cultivo) || Array(12).fill(1);
+                const desde = d.permanente || c.chica ? 0 : 5;
+                const hasta = d.permanente ? 12 : c.chica ? 5 : 12;
+                const total = curva.slice(desde, hasta).reduce((s, v) => s + v, 0);
+                const corrido = curva.slice(desde, c.mesAgricola + 1).reduce((s, v) => s + v, 0);
+                if (total > 0) alaFecha = (dotacion * corrido) / total;
+            }
+            const usado = d.consumido;
+            let situacion = 'SIN ENTREGAS';
+            if (dotacion === null) situacion = modulo ? 'SIN ÁREA' : 'SIN MÓDULO';
+            else if (usado !== null) situacion = usado > dotacion ? 'EXCEDIDO' : alaFecha !== null && usado > alaFecha ? 'ADELANTADO' : 'DENTRO DEL MÓDULO';
+            return {
+                cultivo: d.cultivo || 'SIN CULTIVO', area, modulo, dotacion, alaFecha, consumido: usado,
+                porHa: usado !== null && area > 0 ? usado / area : null,
+                saldo: dotacion !== null ? dotacion - (usado || 0) : null,
+                porcentaje: dotacion !== null && usado !== null ? (usado * 100) / dotacion : null,
+                situacion,
+            };
+        }).sort((a, b) => a.cultivo.localeCompare(b.cultivo, 'es'));
+    }
+
+    const hay = (v) => v !== null && v !== undefined;
+    const num = (v) => (hay(v) ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-');
+    const pct = (v) => (hay(v) ? v.toFixed(2) + ' %' : '-');
     const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const fecha = (iso) => iso ? iso.split('-').reverse().join('/') : '';
 
@@ -96,68 +177,103 @@
         if (el) { el.textContent = texto; el.style.color = mal ? '#b42318' : '#2f7d4f'; }
     }
 
-    function diferencia(f) { return f.entregado === null ? null : f.entregado - f.programado; }
-    function cumplimiento(f) { return f.entregado === null || f.programado <= 0 ? null : (f.entregado * 100) / f.programado; }
-
     function actualizarCalculos() {
-        const cuerpo = document.querySelector('#modalVolumen tbody');
+        const cuerpo = document.querySelector('#volTabla tbody');
         estado.filas.forEach((f, i) => {
             const tr = cuerpo.children[i];
-            tr.querySelector('[data-dif]').textContent = num(diferencia(f));
-            tr.querySelector('[data-pct]').textContent = pct(cumplimiento(f));
+            tr.querySelector('[data-dif]').textContent = num(hay(f.entregado) ? f.entregado - f.programado : null);
+            tr.querySelector('[data-pct]').textContent = pct(hay(f.entregado) && f.programado > 0 ? (f.entregado * 100) / f.programado : null);
         });
-        const t = totales(estado.filas);
-        document.querySelector('#modalVolumen tfoot').innerHTML = `<tr>
-            <td>TOTAL (${t.registradas} de ${estado.filas.length} tomas con entrega)</td>
-            <td>${num(t.programado)}</td><td>${num(t.entregado)}</td><td>${num(t.diferencia)}</td><td>${pct(t.porcentaje)}</td></tr>`;
+        const suma = (l, k) => l.reduce((s, f) => s + f[k], 0);
+        const con = estado.filas.filter((f) => hay(f.entregado));
+        const base = suma(con, 'programado');
+        document.querySelector('#volTabla tfoot').innerHTML = `<tr>
+            <td colspan="3">TOTAL (${con.length} de ${estado.filas.length} con entrega)</td>
+            <td>${num(suma(estado.filas, 'programado'))}</td><td>${num(con.length ? suma(con, 'entregado') : null)}</td>
+            <td>${num(con.length ? suma(con, 'entregado') - base : null)}</td><td>${pct(base > 0 ? (suma(con, 'entregado') * 100) / base : null)}</td></tr>`;
+    }
+
+    function pintarSeguimiento() {
+        const lista = seguimiento(estado.semanas, estado.entregas, estado.semana);
+        const color = { 'EXCEDIDO': '#b42318', 'ADELANTADO': '#a15c00', 'DENTRO DEL MÓDULO': '#2f7d4f' };
+        document.getElementById('volSeguimiento').innerHTML = `
+            <h4 style="margin:18px 0 4px;">SEGUIMIENTO POR CULTIVO · ${campaniaDe(estado.semana).nombre}</h4>
+            <p class="vol-nota">Acumulado hasta la semana elegida. Área: la mayor programada en una semana por toma. Cultivos de 12 meses: desde agosto.</p>
+            <div style="overflow-x:auto;"><table class="vol-tabla">
+            <thead><tr><th>CULTIVO</th><th>ÁREA (ha)</th><th>MASA DE AGUA / MÓDULO (m³/ha)</th><th>DOTACIÓN (m³)</th><th>A LA FECHA (m³)</th><th>CONSUMIDO (m³)</th><th>CONSUMIDO (m³/ha)</th><th>SALDO (m³)</th><th>AVANCE</th><th>SITUACIÓN</th></tr></thead>
+            <tbody>${lista.map((f) => `<tr>
+                <td>${esc(f.cultivo)}</td><td>${num(f.area)}</td><td>${num(f.modulo)}</td><td>${num(f.dotacion)}</td><td>${num(f.alaFecha)}</td>
+                <td>${num(f.consumido)}</td><td>${num(f.porHa)}</td><td>${num(f.saldo)}</td><td>${pct(f.porcentaje)}</td>
+                <td style="font-weight:700;color:${color[f.situacion] || '#666'}">${f.situacion}</td></tr>`).join('')}</tbody>
+            </table></div>`;
+    }
+
+    /** Refleja en el acumulado lo que se acaba de guardar, sin volver a consultar. */
+    function anotarEntrega(semana, f, volumen) {
+        estado.entregas = estado.entregas.filter((e) => !(e.semana_inicio === semana && e.toma_nombre === f.toma && nombreCultivo(e.cultivo) === f.cultivo));
+        if (volumen !== null) estado.entregas.push({ toma_nombre: f.toma, cultivo: f.cultivo, semana_inicio: semana, volumen_m3: volumen });
     }
 
     function pintarTabla() {
         const zona = document.getElementById('volTabla');
-        if (!estado.filas.length) { zona.innerHTML = '<p>No hay tomas programadas en esta semana.</p>'; return; }
+        if (!estado.filas.length) { zona.innerHTML = '<p>No hay cultivos programados en esta semana.</p>'; pintarSeguimiento(); return; }
         const puede = typeof esAdminOProgramador !== 'undefined' && esAdminOProgramador;
         zona.innerHTML = `<div style="overflow-x:auto;"><table class="vol-tabla">
-            <thead><tr><th>TOMA</th><th>PROGRAMADO (m³)</th><th>ENTREGADO (m³)</th><th>DIFERENCIA (m³)</th><th>CUMPLIMIENTO</th></tr></thead>
+            <thead><tr><th>TOMA</th><th>CULTIVO</th><th>ÁREA (ha)</th><th>PROGRAMADO (m³)</th><th>ENTREGADO (m³)</th><th>DIFERENCIA (m³)</th><th>CUMPLIMIENTO</th></tr></thead>
             <tbody>${estado.filas.map((f, i) => `<tr>
-                <td>${esc(f.toma)}</td><td>${num(f.programado)}</td>
-                <td>${puede ? `<input type="text" inputmode="decimal" data-fila="${i}" value="${f.entregado === null ? '' : num(f.entregado)}" aria-label="Entregado en ${esc(f.toma)}">` : num(f.entregado)}</td>
+                <td>${esc(f.toma)}</td><td style="text-align:left">${esc(f.cultivo || 'SIN CULTIVO')}</td><td>${num(f.area)}</td><td>${num(f.programado)}</td>
+                <td>${puede ? `<input type="text" inputmode="decimal" data-fila="${i}" value="${hay(f.entregado) ? num(f.entregado) : ''}" aria-label="Entregado en ${esc(f.toma)}, ${esc(f.cultivo)}">` : num(f.entregado)}</td>
                 <td data-dif></td><td data-pct></td></tr>`).join('')}</tbody>
             <tfoot></tfoot></table></div>`;
         zona.querySelectorAll('input[data-fila]').forEach((input) => {
             input.onchange = async () => {
                 const f = estado.filas[input.dataset.fila];
                 const volumen = leerVolumen(input.value);
+                const anterior = hay(f.entregado) ? num(f.entregado) : '';
                 if (Number.isNaN(volumen)) {
-                    input.value = f.entregado === null ? '' : num(f.entregado);
+                    input.value = anterior;
                     return mensaje('Escribe solo el volumen en m³, por ejemplo 12,345.50', true);
                 }
                 mensaje('Guardando…');
                 const { clave, semana } = estado;
                 try {
-                    await api.guardar(clave, semana, f.toma, volumen);
+                    await api.guardar(clave, semana, f.toma, f.cultivo, volumen);
                     if (!estado) return;
                     f.entregado = volumen;
+                    anotarEntrega(semana, f, volumen);
+                    if (estado.semana !== semana) return;
                     input.value = volumen === null ? '' : num(volumen);
                     actualizarCalculos();
-                    mensaje('✔ Guardado: ' + f.toma);
+                    pintarSeguimiento();
+                    mensaje('✔ Guardado: ' + f.toma + ' · ' + f.cultivo);
                 } catch (e) {
-                    input.value = f.entregado === null ? '' : num(f.entregado);
+                    input.value = anterior;
                     mensaje('No se pudo guardar ' + f.toma + ': ' + e.message, true);
                 }
             };
         });
         actualizarCalculos();
+        pintarSeguimiento();
     }
 
     async function elegirSemana(semana) {
         estado.semana = semana;
         estado.filas = [];
         document.getElementById('volTabla').innerHTML = '<p>Cargando…</p>';
+        document.getElementById('volSeguimiento').innerHTML = '';
         mensaje('');
         try {
-            const r = await api.cargar(estado.clave, semana);
+            const { clave } = estado;
+            const desde = campaniaDe(semana).inicioAnio;
+            const previas = estado.lista.map((s) => s.semanaInicio).filter((s) => s >= desde && s <= semana);
+            const [semanas, entregas] = await Promise.all([
+                Promise.all(previas.map(async (s) => ({ semana: s, filas: abrirPorCultivo(await api.programado(clave, s)) }))),
+                api.entregas(clave, desde, semana),
+            ]);
             if (!estado || estado.semana !== semana) return; // el usuario ya cambió de semana
-            estado.filas = filas(r.programaciones, r.entregas);
+            estado.semanas = semanas;
+            estado.entregas = entregas;
+            estado.filas = filasSemana(semanas.find((s) => s.semana === semana)?.filas || [], entregas.filter((e) => e.semana_inicio === semana));
             pintarTabla();
         } catch (e) {
             const zona = document.getElementById('volTabla');
@@ -174,17 +290,18 @@
         m.id = 'modalVolumen';
         m.className = 'modal-overlay active';
         m.style.cssText = 'z-index:99990;background:rgba(0,20,50,0.85);';
-        m.innerHTML = `<div class="modal-container" style="max-width:900px;max-height:88vh;overflow-y:auto;">
+        m.innerHTML = `<div class="modal-container" style="max-width:1150px;width:96%;max-height:90vh;overflow-y:auto;">
             <style>
-                .vol-tabla{width:100%;border-collapse:collapse;font-size:13px}
-                .vol-tabla th{background:#003876;color:#fff;padding:8px}
-                .vol-tabla td{padding:7px 8px;border-bottom:1px solid #e2e8f0;text-align:right}
+                .vol-tabla{width:100%;border-collapse:collapse;font-size:12px}
+                .vol-tabla th{background:#003876;color:#fff;padding:7px 6px}
+                .vol-tabla td{padding:6px;border-bottom:1px solid #e2e8f0;text-align:right}
                 .vol-tabla td:first-child{text-align:left}
                 .vol-tabla tfoot td{font-weight:700;background:#eef4fc}
-                .vol-tabla input{width:130px;padding:6px;text-align:right;border:1px solid #b7bfca;border-radius:5px}
+                .vol-tabla input{width:110px;padding:5px;text-align:right;border:1px solid #b7bfca;border-radius:5px}
+                .vol-nota{font-size:11px;color:#666;margin:0 0 8px}
             </style>
             <h3>💧 Volumen Distribuido</h3>
-            <p style="font-size:12px;color:#666;margin-top:-6px;">Programado en el PDA y entrega real, por toma y semana.</p>
+            <p class="vol-nota">Entrega real por toma y cultivo, contra lo programado y contra el módulo de riego.</p>
             <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
                 <label for="volSemana" style="font-weight:600;">Semana</label>
                 <select id="volSemana" style="padding:7px;border-radius:6px;"></select>
@@ -192,26 +309,28 @@
             </div>
             <div id="volEstado" role="status" style="font-size:12px;min-height:18px;text-align:center;"></div>
             <div id="volTabla"><p>Cargando…</p></div>
+            <div id="volSeguimiento"></div>
         </div>`;
         document.body.appendChild(m);
         document.getElementById('volCerrar').onclick = cerrar;
-        estado = { clave, semana: null, filas: [] };
+        estado = { clave, semana: null, lista: [], filas: [], semanas: [], entregas: [] };
         const sel = document.getElementById('volSemana');
         try {
-            const semanas = await api.semanas(clave);
+            const lista = await api.semanas(clave);
             if (!estado) return;
-            if (!semanas.length) {
+            estado.lista = lista;
+            if (!lista.length) {
                 document.getElementById('volTabla').innerHTML = '<p>Todavía no hay semanas programadas en el PDA.</p>';
                 return;
             }
-            sel.innerHTML = semanas.map((s) => `<option value="${esc(s.semanaInicio)}">${fecha(s.semanaInicio)} al ${fecha(s.semanaFin)}</option>`).join('');
+            sel.innerHTML = lista.map((s) => `<option value="${esc(s.semanaInicio)}">${fecha(s.semanaInicio)} al ${fecha(s.semanaFin)}</option>`).join('');
             sel.onchange = () => elegirSemana(sel.value);
-            await elegirSemana(semanas[0].semanaInicio);
+            await elegirSemana(lista[0].semanaInicio);
         } catch (e) {
             document.getElementById('volTabla').innerHTML = '';
             mensaje('No se pudo cargar: ' + e.message, true);
         }
     }
 
-    window.CusshmiVolumen = { abrir, api, filas, totales, leerVolumen };
+    window.CusshmiVolumen = { abrir, api, abrirPorCultivo, filasSemana, seguimiento, campaniaDe, leerVolumen };
 })();
