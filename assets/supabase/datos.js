@@ -2246,6 +2246,18 @@
     // cliente (por unidad catastral o nombre) contra el usuario elegido en
     // "Identificación y registro" y autocompletar las Secciones A y C.
     // Paginado de a 1000 (mismo límite/patrón que listarTomasConPadron).
+    // ¿Ya se sincronizó el padrón oficial A-1 de la comisión? Basta una fila.
+    async function hayPadronOficialA1(comisionKey) {
+        const comisionId = await resolverComisionId(comisionKey);
+        if (!comisionId) return { ok: false, error: 'La comisión "' + comisionKey + '" no existe en Supabase.' };
+        const { data, error } = await window.CusshmiSupabase.ejecutarConsulta(
+            (client) => client.from('padron_oficial_a1').select('id').eq('comision_id', comisionId).limit(1),
+            'comprobar padrón oficial A-1'
+        );
+        if (error || !data) return { ok: false, error: error ? error.mensaje : 'Sin respuesta del servidor.' };
+        return { ok: true, hay: data.length > 0 };
+    }
+
     async function cargarPadronOficialA1(comisionKey) {
         if (!comisionKey) return { ok: true, resultados: [] };
         const comisionId = await resolverComisionId(comisionKey);
@@ -3068,6 +3080,7 @@
         obtenerUrlFirmadaFotoInventario,
         cargarRegistrosIdentificacionParaExportar,
         guardarPadronOficialA1,
+        hayPadronOficialA1,
         cargarPadronOficialA1,
         cargarPadronOficialA1CompletoParaExportar,
         cargarPadronOficialPdfReferencia,

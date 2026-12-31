@@ -1349,8 +1349,11 @@
                 <button class="btn btn-primary" id="btnAvanceSiembra" disabled>
                     📅 Programar PDA
                 </button>
-                <button class="btn btn-primary" id="btnSincronizarPadron" disabled onclick="sincronizarPadronASupabase()" title="Sube el padrón (nombre, deuda, cultivos) a Supabase para que el módulo móvil 'Condición del Usuario' pueda consultarlo">
-                    📡 Sincronizar Padrón
+                <button class="btn btn-primary solo-admin" id="btnSincronizarPadron" disabled onclick="sincronizarPadronASupabase()" title="Sube el padrón (nombre, deuda, cultivos) a Supabase para que el módulo móvil 'Condición del Usuario' pueda consultarlo">
+                    📡 Sincronizar Padrón (TOMAS)
+                </button>
+                <button class="btn btn-primary solo-admin" id="btnSincronizarPadronA1" onclick="document.getElementById('inputPadronOficialA1').click()" title="Sube el Formato A-1 oficial de ANA (DNI, área, resolución, clase de derecho, volumen) para que 'Identificación y registro' autocomplete esos datos">
+                    📡 Sincronizar Padrón (ANA)
                 </button>
                 <button class="btn btn-primary" id="btnAbrirPadronA1" onclick="abrirModalPadronA1()" title="Sincronizar y exportar el Padrón A-1/A-2 oficial de ANA — el módulo móvil 'Identificación y registro'">
                     🧾 Identificación y Registro (Padrón A-1)
@@ -1488,9 +1491,6 @@
                 sin verse afectado por lo que hagas aquí.
             </p>
 
-            <button class="btn btn-primary" id="btnSincronizarPadronA1" onclick="document.getElementById('inputPadronOficialA1').click()" style="width: 100%;" title="Sube el Formato A-1 oficial de ANA (DNI, área, resolución, clase de derecho, volumen) para que 'Identificación y registro' autocomplete esos datos">
-                📡 Sincronizar Padrón (ANA)
-            </button>
             <input type="file" id="inputPadronOficialA1" accept=".xlsx" style="display:none;" onchange="importarPadronOficialA1(event)">
 
             <button class="btn btn-primary" id="btnAbrirPadronCusshmi" onclick="mostrarPanelPadronCusshmi()" style="width: 100%; margin-top: 12px;" title="Usuarios con Licencia/derecho (Formato A-1) o sin Licencia/derecho (Formato A-2) — edición de datos y generación de plano por usuario">
@@ -2333,6 +2333,7 @@ const COMISIONES = {
             'Desbloqueo': '🔓',
             'Solicitud de edición': '📩',
             'Rechazo de solicitud de edición': '❌',
+            'Solicitud de sincronización': '📡',
             'Generación de enlace': '🔗',
             'Confirmación de recepción G-4': '✅',
             'Apertura de enlace': '👁️'
@@ -3202,6 +3203,8 @@ const COMISIONES = {
                 if (headerText) headerText.appendChild(btnNotificaciones);
             }
             btnNotificaciones.style.display = esAdmin ? 'inline-block' : 'none';
+            // Botones .solo-admin (sincronizar padrón): visibles solo para el administrador
+            document.body.classList.toggle('es-admin', esAdmin);
 
             // Botón panel de Sinceramiento de Áreas — admin o programador
             // (comparación de polígonos antes/después + tabla comparativa).
@@ -3585,7 +3588,7 @@ const COMISIONES = {
         const _HUARO_OCULTAR = [
             '#tomaSelect', '#tipoReporte', '#cultivoFiltro', '#deudaMinima',
             '#btnGenerar', '#btnConsolidado', '#btnAvanceSiembra', '#btnSincronizarPadron',
-            '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario',
+            '#btnSincronizarPadronA1', '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario',
             '#btnAccederConsolidado', '#btnResumenCultivos',
         ];
 
@@ -3723,7 +3726,7 @@ const COMISIONES = {
         // sincronización con el móvil (Padrón A-1, Declaración de Intención de
         // Siembra, Inventario) no se usan en Cieneguillo por ahora. Solo afecta
         // a esta comisión — el resto conserva la barra completa.
-        const _CIENEGUILLO_OCULTAR = ['#btnConsolidado', '#btnSincronizarPadron', '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario'];
+        const _CIENEGUILLO_OCULTAR = ['#btnConsolidado', '#btnSincronizarPadron', '#btnSincronizarPadronA1', '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario'];
         function _aplicarModoCieneguilloSidebar(activar) {
             _CIENEGUILLO_OCULTAR.forEach(sel => {
                 const el = document.querySelector(sel);
@@ -15933,9 +15936,48 @@ function cerrarModalSimularSemana() {
     if (modal) modal.classList.remove('active');
 }
 
-function abrirModalPadronA1() {
+async function abrirModalPadronA1() {
+    // El administrador entra siempre (es quien sincroniza). Los demás solo
+    // cuando el padrón oficial (ANA) de la comisión ya está sincronizado.
+    if (!esAdmin && window.CusshmiDatos) {
+        const comisionKey = localStorage.getItem('cusshmi_comision') || 'MARGEN_IZQUIERDA';
+        const estado = await CusshmiDatos.hayPadronOficialA1(comisionKey);
+        if (!estado.ok) { alert('No se pudo comprobar si el padrón está sincronizado: ' + estado.error); return; }
+        if (!estado.hay) { mostrarAvisoPadronSinSincronizar(comisionKey); return; }
+    }
     const modal = document.getElementById('modalPadronA1');
     if (modal) modal.classList.add('active');
+}
+
+function mostrarAvisoPadronSinSincronizar(comisionKey) {
+    document.getElementById('modalPadronPendiente')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'modalPadronPendiente';
+    modal.className = 'modal-overlay active';
+    modal.innerHTML = `
+        <div class="modal-container" style="text-align:center;padding:30px;max-width:460px;">
+            <h3>⚠️ Padrón aún no sincronizado</h3>
+            <p class="info-text">El padrón de esta comisión todavía no ha sido sincronizado por el administrador.</p>
+            <button class="btn btn-primary" data-accion="solicitar" style="width:100%;">📨 Solicitar sincronización al administrador</button>
+            <button class="btn btn-secondary" data-accion="cerrar" style="width:100%;margin-top:12px;">❌ Cerrar</button>
+        </div>`;
+    modal.querySelector('[data-accion="cerrar"]').onclick = () => modal.remove();
+    modal.querySelector('[data-accion="solicitar"]').onclick = async (ev) => {
+        const boton = ev.currentTarget;
+        boton.disabled = true;
+        boton.textContent = 'Enviando…';
+        const nombre = (typeof COMISIONES !== 'undefined' && COMISIONES[comisionKey]?.nombre) || comisionKey;
+        const enviado = window.CusshmiAuditoria
+            && await CusshmiAuditoria.registrarAuditoria('Solicitud de sincronización', 'Identificación y Registro', 'Padrón ANA — ' + nombre);
+        if (enviado) {
+            boton.textContent = '✅ Solicitud enviada';
+        } else {
+            boton.disabled = false;
+            boton.textContent = '📨 Solicitar sincronización al administrador';
+            alert('No se pudo enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.');
+        }
+    };
+    document.body.appendChild(modal);
 }
 
 // Puebla el selector de Toma (estático, TOMAS_FORMATO_A2_LEVANTAMIENTO ya es
@@ -28950,6 +28992,7 @@ async function exportarG3Excel() {
         .tarjeta-menu .icono { font-size: 34px; line-height: 1; }
         .menu-tarjetas .tarjeta-secundaria { min-height: 0; flex-direction: row; grid-column: span 2; }
         .menu-tarjetas .tarjeta-secundaria .icono { font-size: 18px; }
+        body:not(.es-admin) .solo-admin { display: none !important; }
         /* Submenú de "Generar Reporte": botones compactos, en una sola fila y centrados */
         .menu-tarjetas.submenu-reporte { display: flex; justify-content: center; flex-wrap: wrap; width: fit-content; max-width: 100%;
             margin-left: auto; margin-right: auto; padding: 10px; }
@@ -28976,13 +29019,13 @@ async function exportarG3Excel() {
         let enReportes = false; // true = se muestran las opciones de "Generar Reporte"
         let grupoAbierto = null; // id del botón principal del grupo que se está mostrando
         const GRUPOS = [
-            { ids: ['btnAbrirPadronA1', 'btnSincronizarPadron'], icono: '🧾', rotulo: 'Identificación y Registro', ayuda: 'Padrón A-1 y sincronización del padrón' },
             { ids: ['btnAvanceSiembra', 'btnOrdenRiego', 'btnAccederConsolidado'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA, Orden de Riego y Avance de siembra' },
-            { ids: ['btnUsuariosConectados', 'btnNotificaciones', 'btnCambiarComision'], icono: '🛡️', rotulo: 'Administrador', ayuda: 'Usuarios conectados, Notificaciones y Cambiar Comisión' }
+            { ids: ['btnUsuariosConectados', 'btnNotificaciones', 'btnSincronizarPadron', 'btnSincronizarPadronA1', 'btnCambiarComision'], icono: '🛡️', rotulo: 'Administrador', ayuda: 'Usuarios conectados, Notificaciones, sincronización de padrones y Cambiar Comisión' }
         ];
 
         function visible(b) {
-            return b.style.display !== 'none' && !b.closest('.huaro-oculto');
+            return b.style.display !== 'none' && !b.closest('.huaro-oculto')
+                && !(b.classList.contains('solo-admin') && !document.body.classList.contains('es-admin'));
         }
 
         function crearTarjeta(original) {

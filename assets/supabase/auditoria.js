@@ -31,6 +31,7 @@
             valor_nuevo: (valorNuevo === undefined) ? null : valorNuevo,
         });
         if (error) console.warn('[CusshmiAuditoria] No se pudo registrar la acción "' + accion + '":', error.message);
+        return !error; // true = quedó registrada
     }
 
     /**
