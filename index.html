@@ -29029,6 +29029,14 @@ async function exportarG3Excel() {
         body.con-menu-tarjetas .sidebar > .btn,
         body.con-menu-tarjetas .header-text > button,
         body.filtros-en-menu .sidebar > .campo-reporte { display: none !important; }
+        /* Anexos y reportes: mismo diseño, a pantalla completa y con "Menú principal" para volver */
+        body.vista-reporte .sidebar,
+        body.vista-reporte .header-text > button { display: none !important; }
+        body.vista-reporte .main-content { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+        .volver-menu { display: none; }
+        body.vista-reporte .volver-menu { display: inline-flex; gap: 6px; align-items: center; margin: 10px 20px 0; padding: 9px 18px; justify-self: start; align-self: flex-start;
+            background: #003876; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+        @media print { .volver-menu { display: none !important; } }
         /* El reporte consolidado se genera desde la lista de tomas ("TODAS LAS TOMAS") + "Generar Reporte" */
         #btnConsolidado { display: none !important; }
         .filtros-reporte { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px;
@@ -29224,10 +29232,31 @@ async function exportarG3Excel() {
             return tarjeta;
         }
 
+        // La pantalla de inicio se guarda para volver a ella desde un anexo sin borrar los datos cargados
+        let inicio = null;
+        const volverMenu = document.createElement('button');
+        volverMenu.type = 'button';
+        volverMenu.className = 'volver-menu';
+        volverMenu.textContent = '🏠 Menú principal';
+        volverMenu.addEventListener('click', () => {
+            document.getElementById('exportButtons')?.classList.remove('show');
+            contenido.replaceChildren(inicio);
+            window.scrollTo(0, 0);
+        });
+        contenido.before(volverMenu);
+
+        function marcarVista() {
+            const bienvenida = contenido.querySelector(':scope > .welcome-screen');
+            if (bienvenida) inicio = bienvenida;
+            // Huaro trabaja con su panel y la barra lateral: se deja como está
+            document.body.classList.toggle('vista-reporte', !bienvenida && !!inicio && !window._modoHuaro);
+        }
+
         // Mientras se pinta, el observador se desconecta para no reaccionar a sus propios cambios
         const observador = new MutationObserver(() => repintar());
         function repintar() {
             observador.disconnect();
+            marcarVista();
             pintarMenu();
             ubicarExcel(contenido.querySelector(':scope > .welcome-screen > .menu-tarjetas'));
             observador.observe(contenido, { childList: true });

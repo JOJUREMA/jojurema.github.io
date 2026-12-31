@@ -193,6 +193,102 @@
         return /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(t) ? Math.round(Number(t.replace(/,/g, '')) * 100) / 100 : NaN;
     }
 
+    const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/\s+/g, ' ');
+
+    /** Filas de la plantilla de una toma: una por cultivo de la semana. */
+    function filasPlantilla(toma, semana, filas) {
+        return [['TOMA', toma], ['SEMANA', fecha(semana)], [],
+            ['CULTIVO', 'PROGRAMADO (M3)', 'DISTRIBUIDO (M3)'],
+            ...filas.filter((f) => f.toma === toma).map((f) => [f.cultivo, Math.round(f.programado * 100) / 100, hay(f.entregado) ? f.entregado : ''])];
+    }
+
+    /**
+     * Lee el Excel de una toma (matriz de celdas). No guarda nada: devuelve
+     * {cambios:[{fila, volumen}], errores:[]}. Las celdas vacías no se tocan.
+     */
+    function leerExcelToma(matriz, toma, semana, filas) {
+        const errores = [], cambios = [];
+        const dato = (rotulo) => matriz.find((r) => sinTildes(r?.[0]) === rotulo)?.[1];
+        const tomaArchivo = dato('TOMA'), semanaArchivo = dato('SEMANA');
+        if (sinTildes(tomaArchivo) !== sinTildes(toma)) errores.push(`El archivo es de la toma «${tomaArchivo ?? 'sin nombre'}», no de «${toma}».`);
+        if (String(semanaArchivo ?? '').trim() !== fecha(semana)) errores.push(`El archivo es de la semana «${semanaArchivo ?? 'sin fecha'}», no de la ${fecha(semana)}.`);
+        const cab = matriz.findIndex((r) => sinTildes(r?.[0]) === 'CULTIVO');
+        const col = cab < 0 ? -1 : matriz[cab].findIndex((c) => sinTildes(c).startsWith('DISTRIBUIDO'));
+        if (col < 0) errores.push('No se encontraron las columnas CULTIVO y DISTRIBUIDO. Usa la plantilla.');
+        if (errores.length) return { cambios, errores };
+        const vistos = new Set();
+        matriz.slice(cab + 1).forEach((r) => {
+            const nombre = sinTildes(r?.[0]);
+            const celda = r?.[col];
+            if (!nombre || celda === undefined || celda === null || String(celda).trim() === '') return;
+            const fila = filas.find((f) => f.toma === toma && sinTildes(f.cultivo) === nombre);
+            const volumen = typeof celda === 'number' ? Math.round(celda * 100) / 100 : leerVolumen(String(celda));
+            if (!fila) errores.push(`${r[0]}: no está programado en esta toma y semana.`);
+            else if (vistos.has(nombre)) errores.push(`${r[0]}: está repetido en el archivo.`);
+            else if (!(volumen >= 0)) errores.push(`${r[0]}: «${celda}» no es un volumen válido.`);
+            else cambios.push({ fila, volumen });
+            vistos.add(nombre);
+        });
+        if (!cambios.length && !errores.length) errores.push('El archivo no trae ningún volumen distribuido.');
+        return { cambios, errores };
+    }
+
+    function descargarPlantilla(toma) {
+        const hoja = XLSX.utils.aoa_to_sheet(filasPlantilla(toma, estado.semana, estado.filas));
+        hoja['!cols'] = [{ wch: 34 }, { wch: 20 }, { wch: 20 }];
+        const libro = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(libro, hoja, 'DISTRIBUIDO');
+        XLSX.writeFile(libro, `DISTRIBUIDO_${toma.replace(/[^\w.-]+/g, '_')}_${estado.semana}.xlsx`);
+    }
+
+    async function cargarExcelToma(archivo, toma) {
+        const { clave, semana, filas } = estado;
+        try {
+            const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+            const matriz = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, raw: true });
+            const { cambios, errores } = leerExcelToma(matriz, toma, semana, filas);
+            // Con cualquier observación no se guarda nada: se corrige el archivo y se vuelve a cargar
+            if (errores.length) return mensaje('No se cargó. ' + errores.join(' '), true);
+            const total = cambios.reduce((s, c) => s + c.volumen, 0);
+            if (!confirm(`${toma} · semana ${fecha(semana)}\n${cambios.length} cultivo(s), ${num(total)} m³ distribuidos.\n¿Guardar?`)) return;
+            mensaje('Guardando…');
+            let guardados = 0;
+            try {
+                for (const { fila, volumen } of cambios) {
+                    await api.guardar(clave, semana, toma, fila.cultivo, volumen);
+                    if (!estado) return;
+                    fila.entregado = volumen;
+                    anotarEntrega(semana, fila, volumen);
+                    guardados++;
+                }
+            } finally {
+                if (estado && estado.semana === semana && guardados) pintarTabla();
+            }
+            mensaje(`✔ Cargado ${toma}: ${guardados} cultivo(s).`);
+        } catch (e) {
+            mensaje('No se pudo cargar el archivo: ' + e.message, true);
+        }
+    }
+
+    function pintarCarga(puede) {
+        const zona = document.getElementById('volCarga');
+        const tomas = [...new Set(estado.filas.map((f) => f.toma))];
+        if (!puede || !tomas.length) { zona.innerHTML = ''; return; }
+        const anterior = document.getElementById('volTomaExcel')?.value;
+        zona.innerHTML = `<div style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0 10px;">
+            <label for="volTomaExcel" style="font-weight:600;">Excel de la toma</label>
+            <select id="volTomaExcel" style="padding:6px;border-radius:6px;">${tomas.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
+            <button type="button" class="vol-pest" id="volPlantilla">⬇ Plantilla</button>
+            <button type="button" class="vol-pest" id="volSubir">⬆ Cargar Excel</button>
+            <input type="file" id="volArchivo" accept=".xlsx,.xls" hidden>
+        </div>`;
+        const sel = document.getElementById('volTomaExcel'), entrada = document.getElementById('volArchivo');
+        if (tomas.includes(anterior)) sel.value = anterior;
+        document.getElementById('volPlantilla').onclick = () => descargarPlantilla(sel.value);
+        document.getElementById('volSubir').onclick = () => entrada.click();
+        entrada.onchange = () => { const a = entrada.files[0]; entrada.value = ''; if (a) cargarExcelToma(a, sel.value); };
+    }
+
     let estado = null;
 
     function cerrar() { document.getElementById('modalVolumen')?.remove(); estado = null; }
@@ -295,6 +391,7 @@
         const zona = document.getElementById('volTabla');
         if (!estado.filas.length) { zona.innerHTML = '<p>No hay cultivos programados en esta semana.</p>'; pintarSaldos(); return; }
         const puede = typeof esAdminOProgramador !== 'undefined' && esAdminOProgramador;
+        pintarCarga(puede);
         zona.innerHTML = `<div style="overflow-x:auto;"><table class="vol-tabla">
             <thead><tr><th>TOMA</th><th>CULTIVO</th><th>ÁREA (ha)</th><th>PROGRAMADO (m³)</th><th>ENTREGADO (m³)</th><th>DIFERENCIA (m³)</th><th>CUMPLIMIENTO</th></tr></thead>
             <tbody>${estado.filas.map((f, i) => `<tr>
@@ -337,7 +434,7 @@
         estado.semana = semana;
         estado.filas = [];
         document.getElementById('volTabla').innerHTML = '<p>Cargando…</p>';
-        ['volSeguimiento', 'volComision', 'volTomas', 'volUsuariosTabla'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
+        ['volCarga', 'volSeguimiento', 'volComision','volTomas', 'volUsuariosTabla'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
         mensaje('');
         try {
             const { clave } = estado;
@@ -400,7 +497,7 @@
                 ${[['entrega', 'Entrega semanal'], ['comision', 'Comisión'], ['toma', 'Por toma'], ['usuario', 'Por usuario']]
                     .map(([v, t]) => `<button type="button" class="vol-pest" data-pestania="${v}">${t}</button>`).join('')}
             </div>
-            <div data-vista="entrega"><div id="volTabla"><p>Cargando…</p></div><div id="volSeguimiento"></div></div>
+            <div data-vista="entrega"><div id="volCarga"></div><div id="volTabla"><p>Cargando…</p></div><div id="volSeguimiento"></div></div>
             <div data-vista="comision"><div id="volComision"></div></div>
             <div data-vista="toma"><div id="volTomas"></div></div>
             <div data-vista="usuario">
@@ -433,5 +530,5 @@
         }
     }
 
-    window.CusshmiVolumen = { abrir, api, abrirPorCultivo, filasSemana, seguimiento, moduloCampania, campaniaDe, leerVolumen };
+    window.CusshmiVolumen = { abrir, api, abrirPorCultivo, filasSemana, seguimiento, moduloCampania, campaniaDe, leerVolumen, filasPlantilla, leerExcelToma };
 })();
