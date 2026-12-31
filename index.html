@@ -1670,12 +1670,18 @@
     <div id="modalSiembraDIS" class="modal-overlay">
         <div class="modal-container" style="text-align: center; padding: 30px; max-width: 480px;">
             <h3>🌱 Declaración de Intención de Siembra</h3>
+            <div id="siembraEscritorio" hidden>
+                <button class="btn btn-secondary" onclick="volverAFormatoE41()" style="width:100%; margin-bottom:10px;">← Volver al Formato E-4.1</button>
+                <iframe id="marcoSiembra" title="Declarar intención de siembra" style="width:100%; height:68vh; border:0; border-radius:8px;"></iframe>
+            </div>
+            <div id="siembraExportar">
             <p class="info-text" style="text-align:left;">
                 Genera el Formato E-4.1 "Demanda de Agua del Usuario" a partir de lo que
-                cada usuario declaró en el módulo móvil — demanda por cultivo y volumen
+                cada usuario declaró, aquí o en el celular — demanda por cultivo y volumen
                 mensual autorizado ya calculados. Elige todas las tomas, una toma completa
                 (agregada) o un solo usuario.
             </p>
+            <button class="btn btn-primary" id="btnDeclararSiembra" onclick="declararSiembraEscritorio()" style="width:100%;">✍ Declarar intención de siembra aquí</button>
 
             <div style="text-align:left; margin-top:10px;">
                 <label for="selectTomaE41" style="font-size:12px; font-weight:600; display:block; margin-bottom:4px;">Toma</label>
@@ -1698,6 +1704,7 @@
             <button class="btn btn-success" id="btnExportarE41" onclick="_alExportarE41Click()" style="width: 100%;" title="Genera el Formato E-4.1 en el formato elegido arriba">
                 📊 Exportar Formato E-4.1
             </button>
+            </div>
 
             <button class="btn btn-secondary" onclick="cerrarModalSiembraDIS()" style="width: 100%; margin-top: 12px;">
                 ❌ Cerrar
@@ -14689,6 +14696,31 @@ const COMISIONES = {
             return { filasPadronA1Toma, tipoRiego, usuarioNombre };
         }
 
+        // Vista previa del E-4.1 de UNA declaración (la que se está llenando en
+        // escritorio): misma página que sale al exportar en PDF.
+        async function htmlVistaPreviaE41(registro, comisionKey) {
+            const a1 = await CusshmiDatos.cargarPadronOficialA1(comisionKey);
+            const comisionNombre = (COMISIONES[comisionKey] && COMISIONES[comisionKey].nombre) || comisionKey;
+            const toma = registro.toma_nombre;
+            const { filasPadronA1Toma, tipoRiego, usuarioNombre } =
+                await _prepararTomaE41(comisionKey, toma, [registro], (a1.ok && a1.resultados) || [], comisionNombre);
+            const datos = calcularDatosE41(toma, [registro], filasPadronA1Toma, tipoRiego, usuarioNombre, 1);
+            const imagenes = new URL('assets/img/e41/', document.baseURI).href;
+            return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">${_estilosAnexoE41()}
+                <style>
+                    body { margin:0; background:#e8e8e8; }
+                    .e41-pagina { margin:0 auto; }
+                    .barra { position:sticky; top:0; z-index:2; text-align:center; padding:6px; background:#fff; border-bottom:1px solid #ccc; }
+                    .barra button { background:#0070c0; color:#fff; border:none; padding:7px 18px; border-radius:6px; cursor:pointer; }
+                    @media print { .barra { display:none; } body { background:#fff; } .e41-pagina { zoom:1; } @page { size:A4 portrait; margin:8mm; } }
+                </style></head><body>
+                <div class="barra"><button onclick="window.print()">🖨️ Imprimir / Guardar como PDF</button></div>
+                ${_construirAnexoE41Pagina(datos, imagenes)}
+                <style>@media screen { .e41-pagina { zoom: ${'var(--zoom, 1)'}; } }</style>
+                <script>const ajustar = () => document.body.style.setProperty('--zoom', Math.min(1, innerWidth / 790)); ajustar(); onresize = ajustar;<\/script>
+                </body></html>`;
+        }
+
         function _alExportarE41Click() {
             const formato = (document.querySelector('input[name="formatoE41"]:checked') || {}).value || 'excel';
             if (formato === 'pdf') exportarFormatoE41PDF();
@@ -16063,9 +16095,30 @@ function cerrarModalExportarPoligonosA2() {
 
 let _registrosSiembraE41 = [];
 
+// El mismo formulario del celular, dentro de la ventana: así el guardado, el
+// candado al confirmar y las solicitudes de edición funcionan igual.
+function mostrarSiembraEscritorio(declarando) {
+    document.getElementById('siembraEscritorio').hidden = !declarando;
+    document.getElementById('siembraExportar').hidden = declarando;
+    document.querySelector('#modalSiembraDIS .modal-container').style.maxWidth = declarando ? '860px' : '480px';
+    if (!declarando) document.getElementById('marcoSiembra').removeAttribute('src');
+}
+
+function declararSiembraEscritorio() {
+    const comision = localStorage.getItem('cusshmi_comision') || 'MARGEN_IZQUIERDA';
+    mostrarSiembraEscritorio(true);
+    document.getElementById('marcoSiembra').src = 'movil/siembra-intencion.html?escritorio=1&comision=' + encodeURIComponent(comision);
+}
+
+async function volverAFormatoE41() {
+    mostrarSiembraEscritorio(false);
+    await _cargarSelectoresE41();
+}
+
 async function abrirModalSiembraDIS() {
     const modal = document.getElementById('modalSiembraDIS');
     if (modal) modal.classList.add('active');
+    mostrarSiembraEscritorio(false);
     await _cargarSelectoresE41();
 }
 

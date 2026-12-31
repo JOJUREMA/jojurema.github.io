@@ -141,6 +141,11 @@
             margin-bottom: 8px;
         }
         .referencia-cultivo.sin-referencia { color: #f5c56a; }
+        /* Abierta dentro del programa de escritorio: más ancha y sin volver al menú móvil */
+        body.escritorio .volver { display: none; }
+        body.escritorio .pantalla [style*="max-width:420px"], body.escritorio .fila-cultivo,
+        body.escritorio .seccion-titulo, body.escritorio .aviso-bloqueado, body.escritorio .total-siembra,
+        body.escritorio .resultados { max-width: 720px !important; }
         .btn-quitar-cultivo {
             background: rgba(192, 57, 43, 0.25);
             border: 1px solid #c0392b;
@@ -862,6 +867,36 @@
             }
 
             document.getElementById('estadoConfirmacion').textContent = '';
+            await mostrarVistaPreviaE41(r);
+        }
+
+        // Solo dentro del programa de escritorio: el Formato E-4.1 tal como
+        // saldrá, en lugar del resumen corto del celular.
+        async function mostrarVistaPreviaE41(r) {
+            if (!document.body.classList.contains('escritorio') || !window.parent.htmlVistaPreviaE41) return;
+            var tarjeta = document.getElementById('resumenRegistro').parentNode;
+            var marco = document.getElementById('vistaPreviaE41');
+            if (!marco) {
+                marco = document.createElement('iframe');
+                marco.id = 'vistaPreviaE41';
+                marco.title = 'Vista previa del Formato E-4.1';
+                marco.style.cssText = 'width:100%; max-width:800px; height:52vh; border:0; border-radius:8px; background:#e8e8e8; margin-top:10px;';
+                tarjeta.parentNode.insertBefore(marco, tarjeta.nextSibling);
+            }
+            marco.srcdoc = '<p style="font-family:sans-serif;text-align:center">Armando la vista previa…</p>';
+            try {
+                marco.srcdoc = await window.parent.htmlVistaPreviaE41({
+                    toma_nombre: r.tomaNombre, apellidos_nombres: r.apellidosNombres, unidad_catastral: r.unidadCatastral,
+                    tipo_riego: r.tipoRiego, cultivos: r.cultivos,
+                }, comisionKeyActual);
+                tarjeta.style.display = 'none';
+                marco.style.display = 'block';
+            } catch (e) {
+                // Si no se puede armar, queda el resumen de siempre.
+                console.error('Vista previa E-4.1:', e);
+                marco.style.display = 'none';
+                tarjeta.style.display = '';
+            }
         }
 
         function volverAFormulario() {
@@ -944,6 +979,12 @@
             perfilActual = resultado.perfil;
             comisionKeyActual = perfilActual.comisionClave;
             esAdmin = perfilActual.rol === 'admin';
+            // Desde escritorio el administrador trabaja en la comisión que tiene abierta allí.
+            var parametros = new URLSearchParams(location.search);
+            if (parametros.get('escritorio')) {
+                document.body.classList.add('escritorio');
+                if (esAdmin && parametros.get('comision')) comisionKeyActual = parametros.get('comision');
+            }
             if (comisionKeyActual) localStorage.setItem('cusshmi_comision', comisionKeyActual);
             if (perfilActual.rol !== 'admin' && perfilActual.rol !== 'programador') {
                 elEstadoTomas.textContent = 'Tu usuario no tiene permiso para este módulo.';
