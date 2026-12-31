@@ -29,6 +29,22 @@
         return fuentes.find((f) => f.clave && f.clave.test(n)) || fuentes.find((f) => !f.clave);
     }
 
+    // Módulo de los cultivos permanentes por campaña (m³/ha), según el tipo de riego
+    const MODULO_PERMANENTE = { GRAVEDAD: 13100, TECNIFICADO: 10000 };
+    const CANA_TECNIFICADA = ['SI6', 'AGROAURORA', 'ELLOBO', 'AGRICOLADELCHIRA']; // SD12, SD13 y SD14 riegan por gravedad
+    const LIMON_TECNIFICADO = ['AGROAURORA'];
+
+    /** 'GRAVEDAD' o 'TECNIFICADO' para un permanente en esa toma; null si no es permanente. */
+    function riegoPermanente(cultivo, toma) {
+        const c = String(cultivo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+        if (!/^(CANA(?! BRAVA)|PLATANO|BANANO|MANGO|PAPAYA|LIMON|FRUTALES|PALTO)/.test(c)) return null;
+        const t = String(toma || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const tecnificado = /\bTEC/.test(c)
+            || (c.startsWith('CANA') && CANA_TECNIFICADA.includes(t))
+            || (c.startsWith('LIMON') && LIMON_TECNIFICADO.includes(t));
+        return tecnificado ? 'TECNIFICADO' : 'GRAVEDAD';
+    }
+
     /**
      * Saldo de la masa aprobada por fuente, semana a semana y mes a mes.
      * semanas: [{semana, filas:[{toma, programado}]}]; entregas: registros del año agrícola.
@@ -78,7 +94,7 @@
     /**
      * Saldo por usuario. Lo programado y lo distribuido a cada toma y cultivo se
      * reparte entre los usuarios del G-3 de esa semana según sus hectáreas.
-     * selecciones: [{semana, toma, cultivo, usuarios}]; modulo(cultivo) → m³/ha de la campaña o null.
+     * selecciones: [{semana, toma, cultivo, usuarios}]; modulo(cultivo, toma) → m³/ha de la campaña o null.
      */
     function saldoUsuarios(inicio, semanas, entregas, selecciones, modulo) {
         const usuarios = new Map();
@@ -119,7 +135,7 @@
             });
         });
         const lista = [...usuarios.values()].map((x) => {
-            const m = modulo(x.cultivo);
+            const m = modulo(x.cultivo, x.toma);
             const dotacion = m ? x.area * m : null;
             return { ...x, dotacion, saldo: dotacion === null ? null : dotacion - x.distribuido };
         }).sort((a, b) => a.toma.localeCompare(b.toma, 'es') || a.nombre.localeCompare(b.nombre, 'es') || a.cultivo.localeCompare(b.cultivo, 'es'));
@@ -143,7 +159,7 @@
             let area = 0, dotacion = 0, sinModulo = false;
             t.areas.forEach((a, cultivo) => {
                 area += a;
-                const m = modulo(cultivo);
+                const m = modulo(cultivo, t.toma);
                 if (m) dotacion += a * m; else sinModulo = true;
             });
             const d = sinModulo || !dotacion ? null : dotacion;
@@ -151,5 +167,5 @@
         }).sort((a, b) => a.toma.localeCompare(b.toma, 'es'));
     }
 
-    window.CusshmiMasa = { MASA, fuenteDeToma, saldoComision, saldoTomas, saldoUsuarios };
+    window.CusshmiMasa = { MASA, MODULO_PERMANENTE, riegoPermanente, fuenteDeToma, saldoComision, saldoTomas, saldoUsuarios };
 })();

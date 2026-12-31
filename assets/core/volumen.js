@@ -123,14 +123,14 @@
     }
 
     /**
-     * Módulo de UNA campaña en m³/ha. Los cultivos de 12 meses tienen en la tabla
-     * el total del año, así que se toma su tramo de la curva (chica o grande).
+     * Módulo de UNA campaña en m³/ha. En los permanentes depende del riego de la
+     * toma; en los demás sale de la tabla de referencia.
      */
-    function moduloCampania(cultivo, chica) {
+    function moduloCampania(cultivo, toma, chica) {
+        const riego = window.CusshmiMasa.riegoPermanente(cultivo, toma);
+        if (riego) return window.CusshmiMasa.MODULO_PERMANENTE[riego];
         const ref = window.obtenerReferenciaCultivo ? window.obtenerReferenciaCultivo(cultivo) : null;
-        if (!ref) return null;
-        const curva = ref.periodoMeses >= 12 ? window.obtenerCurvaMensual?.(cultivo) : null;
-        return curva ? curva.slice(chica ? 0 : 5, chica ? 5 : 12).reduce((s, v) => s + v, 0) : ref.moduloM3Ha;
+        return ref ? ref.moduloM3Ha : null;
     }
 
     /**
@@ -141,25 +141,29 @@
     function seguimiento(semanas, entregas, semana) {
         const c = campaniaDe(semana);
         const datos = new Map();
-        const dato = (cultivo) => {
-            if (!datos.has(cultivo)) datos.set(cultivo, { cultivo, desde: c.inicioCampania, areas: new Map(), consumido: null });
-            return datos.get(cultivo);
+        // Un mismo permanente va en filas aparte según su riego, porque cambia el módulo
+        const dato = (cultivo, toma) => {
+            const riego = window.CusshmiMasa.riegoPermanente(cultivo, toma);
+            const k = cultivo + '|' + riego;
+            if (!datos.has(k)) datos.set(k, { cultivo, riego, toma, desde: c.inicioCampania, areas: new Map(), consumido: null });
+            return datos.get(k);
         };
         semanas.forEach((s) => s.filas.forEach((f) => {
-            const d = dato(f.cultivo);
+            const d = dato(f.cultivo, f.toma);
             if (s.semana >= d.desde) d.areas.set(f.toma, Math.max(d.areas.get(f.toma) || 0, f.area));
         }));
         entregas.forEach((e) => {
-            const d = dato(nombreCultivo(e.cultivo));
+            const d = dato(nombreCultivo(e.cultivo), e.toma_nombre);
             if (e.semana_inicio >= d.desde) d.consumido = (d.consumido || 0) + Number(e.volumen_m3);
         });
         return [...datos.values()].filter((d) => d.areas.size || d.consumido !== null).map((d) => {
             const area = [...d.areas.values()].reduce((s, a) => s + a, 0);
-            const modulo = moduloCampania(d.cultivo, c.chica);
+            const modulo = moduloCampania(d.cultivo, d.toma, c.chica);
             const dotacion = modulo && area > 0 ? area * modulo : null;
             let alaFecha = null;
             if (dotacion !== null) {
-                const curva = window.obtenerCurvaMensual?.(d.cultivo) || Array(12).fill(1);
+                const patron = d.riego ? (d.riego === 'TECNIFICADO' ? 'FRUTALES TECNIFICADO' : 'PLATANO') : d.cultivo;
+                const curva = window.obtenerCurvaMensual?.(patron) || Array(12).fill(1);
                 const desde = c.chica ? 0 : 5;
                 const hasta = c.chica ? 5 : 12;
                 const total = curva.slice(desde, hasta).reduce((s, v) => s + v, 0);
@@ -171,7 +175,7 @@
             if (dotacion === null) situacion = modulo ? 'SIN ÁREA' : 'SIN MÓDULO';
             else if (usado !== null) situacion = usado > dotacion ? 'EXCEDIDO' : alaFecha !== null && usado > alaFecha ? 'ADELANTADO' : 'DENTRO DEL MÓDULO';
             return {
-                cultivo: d.cultivo || 'SIN CULTIVO', area, modulo, dotacion, alaFecha, consumido: usado,
+                cultivo: (d.cultivo || 'SIN CULTIVO') + (d.riego ? ' · ' + d.riego : ''), area, modulo, dotacion, alaFecha, consumido: usado,
                 porHa: usado !== null && area > 0 ? usado / area : null,
                 saldo: dotacion !== null ? dotacion - (usado || 0) : null,
                 porcentaje: dotacion !== null && usado !== null ? (usado * 100) / dotacion : null,
@@ -355,7 +359,7 @@
 
     function pintarTomas() {
         const c = campaniaDe(estado.semana);
-        const lista = window.CusshmiMasa.saldoTomas(c.inicioCampania, estado.semanas, estado.entregas, (x) => moduloCampania(x, c.chica));
+        const lista = window.CusshmiMasa.saldoTomas(c.inicioCampania, estado.semanas, estado.entregas, (x, toma) => moduloCampania(x, toma, c.chica));
         document.getElementById('volTomas').innerHTML = `<h4>SALDO POR TOMA · ${c.nombre} (m³)</h4>`
             + tabla(['TOMA', 'ÁREA (ha)', 'SEGÚN MÓDULO', 'PROGRAMADO', 'DISTRIBUIDO', 'SALDO'], lista.map((t) => `<tr>${celdas([
                 esc(t.toma), num(t.area), num(t.dotacion), num(t.programado), num(t.distribuido), rojo(t.saldo)])}</tr>`).join(''));
@@ -363,7 +367,7 @@
 
     function pintarUsuarios() {
         const c = campaniaDe(estado.semana);
-        const r = window.CusshmiMasa.saldoUsuarios(c.inicioCampania, estado.semanas, estado.entregas, estado.selecciones, (x) => moduloCampania(x, c.chica));
+        const r = window.CusshmiMasa.saldoUsuarios(c.inicioCampania, estado.semanas, estado.entregas, estado.selecciones, (x, toma) => moduloCampania(x, toma, c.chica));
         const texto = (document.getElementById('volBuscar')?.value || '').trim().toUpperCase();
         const ver = r.lista.filter((u) => !texto || (u.nombre + ' ' + u.uc + ' ' + u.toma + ' ' + u.cultivo).toUpperCase().includes(texto));
         const zona = document.getElementById('volUsuariosTabla');
