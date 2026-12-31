@@ -1146,6 +1146,7 @@
 <script src="assets/supabase/bloqueo.js"></script>
 <script src="assets/supabase/auditoria.js"></script>
 <script src="assets/supabase/presencia.js"></script>
+<script src="assets/core/expediente.js"></script>
 
 <!-- ══ Núcleo compartido (Fase 0 PWA) — mismo código para escritorio y móvil ══ -->
 <script src="assets/core/clasificacion.js"></script>
@@ -1357,6 +1358,9 @@
                 </button>
                 <button class="btn btn-primary" id="btnAbrirPadronA1" onclick="abrirModalPadronA1()" title="Sincronizar y exportar el Padrón A-1/A-2 oficial de ANA — el módulo móvil 'Identificación y registro'">
                     🧾 Identificación y Registro (Padrón A-1)
+                </button>
+                <button class="btn btn-primary" id="btnExpediente" style="display:none;" onclick="CusshmiExpediente.abrir()" title="DNI, resolución de licencia, plano y memoria descriptiva de cada usuario, con su avance">
+                    📁 Expediente de Usuarios
                 </button>
                 <button class="btn btn-primary" id="btnAbrirSiembraDIS" onclick="abrirModalSiembraDIS()" title="Exportar el Formato E-4.1 (Declaración de Intención de Siembra) — el módulo móvil 'Declaración de Intención de Siembra'">
                     🌱 Declaración de Intención de Siembra
@@ -2370,6 +2374,17 @@ const COMISIONES = {
                         <p style="font-size:12px;color:#666;margin-top:-6px;">
                             Confirmaciones, desbloqueos y solicitudes/rechazos de edición de todos los módulos.
                         </p>
+                        <!-- Arriba y fijos: la lista llega a 200 filas. top negativo = relleno del contenedor. -->
+                        <div id="notifAcciones" style="position:sticky;top:-32px;z-index:2;background:#fff;display:flex;gap:10px;justify-content:center;padding:8px 0;">
+                            <button onclick="mostrarPanelNotificaciones()"
+                                style="padding:7px 18px;background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;font-weight:600;font-size:13px;cursor:pointer;">
+                                🔄 Actualizar
+                            </button>
+                            <button onclick="document.getElementById('modalNotificaciones').remove()"
+                                style="padding:7px 18px;background:#003876;color:white;border:none;border-radius:4px;font-weight:600;font-size:13px;cursor:pointer;">
+                                Cerrar
+                            </button>
+                        </div>
                         <div style="overflow-x:auto;">
                         <table style="width:100%;border-collapse:collapse;font-size:13px;">
                             <thead>
@@ -2384,16 +2399,6 @@ const COMISIONES = {
                             </thead>
                             <tbody>${filasHtml}</tbody>
                         </table>
-                        </div>
-                        <div style="display:flex;gap:10px;margin-top:16px;">
-                            <button onclick="mostrarPanelNotificaciones()"
-                                style="flex:1;padding:9px;background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;font-weight:600;font-size:13px;cursor:pointer;">
-                                🔄 Actualizar
-                            </button>
-                            <button onclick="document.getElementById('modalNotificaciones').remove()"
-                                style="padding:9px 18px;background:#003876;color:white;border:none;border-radius:4px;font-weight:600;font-size:13px;cursor:pointer;">
-                                Cerrar
-                            </button>
                         </div>
                     </div>
                 </div>`;
@@ -3205,6 +3210,10 @@ const COMISIONES = {
             btnNotificaciones.style.display = esAdmin ? 'inline-block' : 'none';
             // Botones .solo-admin (sincronizar padrón): visibles solo para el administrador
             document.body.classList.toggle('es-admin', esAdmin);
+            // Expediente de Usuarios (datos personales): administrador o programador.
+            // Las comisiones por topos lo ocultan (_HUARO_OCULTAR): no usan el padrón A-1.
+            const btnExpediente = document.getElementById('btnExpediente');
+            if (btnExpediente) btnExpediente.style.display = esAdminOProgramador ? '' : 'none';
 
             // Botón panel de Sinceramiento de Áreas — admin o programador
             // (comparación de polígonos antes/después + tabla comparativa).
@@ -3589,7 +3598,7 @@ const COMISIONES = {
             '#tomaSelect', '#tipoReporte', '#cultivoFiltro', '#deudaMinima',
             '#btnGenerar', '#btnConsolidado', '#btnAvanceSiembra', '#btnSincronizarPadron',
             '#btnSincronizarPadronA1', '#btnAbrirPadronA1', '#btnAbrirSiembraDIS', '#btnAbrirInventario',
-            '#btnAccederConsolidado', '#btnResumenCultivos',
+            '#btnAccederConsolidado', '#btnResumenCultivos', '#btnExpediente',
         ];
 
         function _huaroInyectarEstilo() {
