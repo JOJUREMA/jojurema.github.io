@@ -29002,6 +29002,9 @@ async function exportarG3Excel() {
         .menu-tarjetas .tarjeta-secundaria { min-height: 0; flex-direction: row; grid-column: span 2; }
         .menu-tarjetas .tarjeta-secundaria .icono { font-size: 18px; }
         body:not(.es-admin) .solo-admin { display: none !important; }
+        /* Cinco columnas en pantalla ancha y "Cerrar sesión" siempre en el extremo derecho */
+        @media (min-width: 900px) { .menu-tarjetas { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .menu-tarjetas .tarjeta-salir { grid-column: -2 / -1; }
         /* Submenú de "Generar Reporte": botones compactos, en una sola fila y centrados */
         .menu-tarjetas.submenu-reporte { display: flex; justify-content: center; flex-wrap: wrap; width: fit-content; max-width: 100%;
             margin-left: auto; margin-right: auto; padding: 10px; }
@@ -29028,7 +29031,8 @@ async function exportarG3Excel() {
         let enReportes = false; // true = se muestran las opciones de "Generar Reporte"
         let grupoAbierto = null; // id del botón principal del grupo que se está mostrando
         const GRUPOS = [
-            { ids: ['btnAvanceSiembra', 'btnOrdenRiego', 'btnAccederConsolidado'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA, Orden de Riego y Avance de siembra' },
+            { ids: ['btnAbrirPadronA1', 'btnExpediente'], icono: '🧾', rotulo: 'Identificación y Registro (Padrón A-1)', ayuda: 'Padrón A-1 y Expediente de Usuarios' },
+            { ids: ['btnAvanceSiembra', 'btnOrdenRiego', 'btnAccederConsolidado'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA, Orden de Riego y Avance de siembra', requiereExcel: true },
             { ids: ['btnUsuariosConectados', 'btnNotificaciones', 'btnSincronizarPadron', 'btnSincronizarPadronA1', 'btnCambiarComision'], icono: '🛡️', rotulo: 'Administrador', ayuda: 'Usuarios conectados, Notificaciones, sincronización de padrones y Cambiar Comisión' }
         ];
 
@@ -29042,7 +29046,7 @@ async function exportarG3Excel() {
             const partes = texto.match(/^([^\p{L}\p{N}]+)\s*(.*)$/u);
             const tarjeta = document.createElement('button');
             tarjeta.type = 'button';
-            tarjeta.className = 'tarjeta-menu' + (SECUNDARIOS.includes(original.id) ? ' tarjeta-secundaria' : '');
+            tarjeta.className = 'tarjeta-menu' + (original.id === 'btnCerrarSesion' ? ' tarjeta-salir' : '');
             const icono = document.createElement('span');
             icono.className = 'icono';
             icono.textContent = partes ? partes[1].trim() : '▪';
@@ -29129,7 +29133,12 @@ async function exportarG3Excel() {
             }
             devolverCampos();
             if (abierto) {
-                menu.replaceChildren(crearTarjeta(abierto.principal), ...abierto.dentro.map(crearTarjeta), volver());
+                const opciones = [abierto.principal, ...abierto.dentro].map(crearTarjeta);
+                // "Programar PDA" solo se habilita al cargar el Excel; todo su grupo lo sigue
+                if (abierto.requiereExcel && abierto.principal.disabled) {
+                    opciones.forEach(t => { t.disabled = true; t.title = 'Primero carga el archivo Excel'; });
+                }
+                menu.replaceChildren(...opciones, volver());
                 return;
             }
             const incluidos = grupos.flatMap(g => g.dentro);
