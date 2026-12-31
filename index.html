@@ -28950,6 +28950,11 @@ async function exportarG3Excel() {
         .tarjeta-menu .icono { font-size: 34px; line-height: 1; }
         .menu-tarjetas .tarjeta-secundaria { min-height: 0; flex-direction: row; grid-column: span 2; }
         .menu-tarjetas .tarjeta-secundaria .icono { font-size: 18px; }
+        /* Submenú de "Generar Reporte": botones compactos, en una sola fila y centrados */
+        .menu-tarjetas.submenu-reporte { display: flex; justify-content: center; flex-wrap: wrap; width: fit-content;
+            margin-left: auto; margin-right: auto; padding: 10px; }
+        .menu-tarjetas.submenu-reporte .tarjeta-menu { flex-direction: row; min-height: 0; gap: 8px; padding: 9px 18px; border-radius: 8px; }
+        .menu-tarjetas.submenu-reporte .icono { font-size: 17px; }
         /* Mientras el menú de tarjetas está a la vista, se ocultan los botones originales */
         body.con-menu-tarjetas .sidebar > .btn,
         body.con-menu-tarjetas .header-text > button,
@@ -28969,6 +28974,11 @@ async function exportarG3Excel() {
         const cabecera = document.querySelector('.header-text');
         const SECUNDARIOS = ['btnCambiarComision', 'btnCerrarSesion'];
         let enReportes = false; // true = se muestran las opciones de "Generar Reporte"
+        let grupoAbierto = null; // id del botón principal del grupo que se está mostrando
+        const GRUPOS = [
+            { ids: ['btnAbrirPadronA1', 'btnSincronizarPadron'], icono: '🧾', rotulo: 'Identificación y Registro', ayuda: 'Padrón A-1 y sincronización del padrón' },
+            { ids: ['btnAvanceSiembra', 'btnOrdenRiego'], icono: '📅', rotulo: 'Programar PDA', ayuda: 'Programar PDA y Orden de Riego' }
+        ];
 
         function visible(b) {
             return b.style.display !== 'none' && !b.closest('.huaro-oculto');
@@ -29020,7 +29030,7 @@ async function exportarG3Excel() {
             const bienvenida = contenido.querySelector(':scope > .welcome-screen');
             document.body.classList.toggle('con-menu-tarjetas', !!bienvenida);
             document.body.classList.remove('filtros-en-menu');
-            if (!bienvenida) { enReportes = false; devolverCampos(); return; }
+            if (!bienvenida) { enReportes = false; grupoAbierto = null; devolverCampos(); return; }
             let menu = bienvenida.querySelector('.menu-tarjetas');
             if (!menu) {
                 menu = document.createElement('div');
@@ -29034,29 +29044,49 @@ async function exportarG3Excel() {
             // "Reporte Consolidado" no tiene tarjeta propia: es la opción "TODAS LAS TOMAS" de la lista
             const generar = botones.find(b => b.id === 'btnGenerar');
             const consolidado = botones.find(b => b.id === 'btnConsolidado');
-            if (!generar) {
-                enReportes = false;
-                devolverCampos();
-                menu.replaceChildren(...botones.map(crearTarjeta));
-                return;
-            }
-            document.body.classList.add('filtros-en-menu');
+            // "Sincronizar Padrón" va dentro de "Identificación y Registro"
+            // Grupos: la tarjeta principal abre el botón propio y el que va "dentro" de él
+            const grupos = GRUPOS.map(g => ({ ...g,
+                principal: botones.find(b => b.id === g.ids[0]),
+                dentro: botones.find(b => b.id === g.ids[1]) }))
+                .filter(g => g.principal && g.dentro);
+            const abierto = grupos.find(g => g.ids[0] === grupoAbierto);
+            if (!generar) enReportes = false;
+            if (!abierto) grupoAbierto = null;
+            if (generar) document.body.classList.add('filtros-en-menu');
+            menu.classList.toggle('submenu-reporte', enReportes || !!abierto);
+
+            const volver = () => {
+                const t = crearBoton('←', 'Volver', () => { enReportes = false; grupoAbierto = null; repintar(); });
+                t.classList.add('tarjeta-secundaria');
+                return t;
+            };
             if (enReportes) {
                 if (panel.nextElementSibling !== menu) bienvenida.insertBefore(panel, menu);
                 if (campos[0]?.parentElement !== panel) panel.append(...campos);
-                const porToma = alGenerar(generar);
-                const volver = crearBoton('←', 'Volver', () => { enReportes = false; repintar(); });
-                volver.classList.add('tarjeta-secundaria');
                 // Un solo botón: el consolidado se elige en la lista de tomas ("TODAS LAS TOMAS")
-                menu.replaceChildren(porToma, volver);
+                menu.replaceChildren(alGenerar(generar), volver());
                 return;
             }
             devolverCampos();
-            menu.replaceChildren(...botones.filter(b => b !== consolidado).map(b => {
-                if (b !== generar) return crearTarjeta(b);
-                const tarjeta = crearBoton('🔍', 'Generar Reporte', () => { enReportes = true; repintar(); });
-                tarjeta.title = 'Elegir toma, filtros y tipo de reporte';
-                return tarjeta;
+            if (abierto) {
+                menu.replaceChildren(crearTarjeta(abierto.principal), crearTarjeta(abierto.dentro), volver());
+                return;
+            }
+            const incluidos = grupos.map(g => g.dentro);
+            menu.replaceChildren(...botones.filter(b => b !== consolidado && !incluidos.includes(b)).map(b => {
+                if (b === generar) {
+                    const tarjeta = crearBoton('🔍', 'Generar Reporte', () => { enReportes = true; repintar(); });
+                    tarjeta.title = 'Elegir toma, filtros y tipo de reporte';
+                    return tarjeta;
+                }
+                const grupo = grupos.find(g => g.principal === b);
+                if (grupo) {
+                    const tarjeta = crearBoton(grupo.icono, grupo.rotulo, () => { grupoAbierto = grupo.ids[0]; repintar(); });
+                    tarjeta.title = grupo.ayuda;
+                    return tarjeta;
+                }
+                return crearTarjeta(b);
             }));
         }
 
