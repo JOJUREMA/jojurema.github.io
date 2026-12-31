@@ -17064,6 +17064,14 @@ tomasResumen.sort((a, b) => {
         </div>
     `;
 
+    // Espacio del gráfico: sin este <canvas>, generarGraficoConsolidado fallaba
+    if (incluirGraficos.checked) {
+        html += `
+            <div class="chart-container" style="margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 12px;">
+                <canvas id="reportChart" style="max-height: 400px;"></canvas>
+            </div>`;
+    }
+
     contentArea.innerHTML = html;
     exportButtons.classList.add('show');
 
@@ -28925,6 +28933,158 @@ async function exportarG3Excel() {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+    </script>
+
+    <style>
+        .welcome-screen:has(.menu-tarjetas) { padding-top: 10px; }
+        .welcome-screen:has(.menu-tarjetas) .welcome-icon { display: none; }
+        .menu-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 12px;
+            max-width: 900px; margin: 18px auto; padding: 16px; border-radius: 14px;
+            background: linear-gradient(180deg, #003876 0%, #002456 100%); }
+        .tarjeta-menu { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+            min-height: 100px; padding: 10px 8px; border-radius: 14px; cursor: pointer; color: #fff;
+            background: rgba(255,255,255,0.09); border: 1px solid rgba(200,168,75,0.4);
+            font: 600 14px/1.3 inherit; font-family: inherit; text-align: center; }
+        .tarjeta-menu:hover:not(:disabled) { background: rgba(255,255,255,0.18); border-color: #c8a84b; }
+        .tarjeta-menu:disabled { opacity: 0.45; cursor: not-allowed; }
+        .tarjeta-menu .icono { font-size: 34px; line-height: 1; }
+        .menu-tarjetas .tarjeta-secundaria { min-height: 0; flex-direction: row; grid-column: span 2; }
+        .menu-tarjetas .tarjeta-secundaria .icono { font-size: 18px; }
+        /* Mientras el menú de tarjetas está a la vista, se ocultan los botones originales */
+        body.con-menu-tarjetas .sidebar > .btn,
+        body.con-menu-tarjetas .header-text > button,
+        body.filtros-en-menu .sidebar > .campo-reporte { display: none !important; }
+        /* El reporte consolidado se genera desde la lista de tomas ("TODAS LAS TOMAS") + "Generar Reporte" */
+        #btnConsolidado { display: none !important; }
+        .filtros-reporte { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px;
+            max-width: 900px; margin: 18px auto 0; text-align: left; }
+    </style>
+    <script>
+    // ── Menú de tarjetas de la pantalla de bienvenida (mismo estilo que el móvil) ──
+    // Cada tarjeta es un espejo de un botón existente: respeta si está oculto o
+    // deshabilitado (rol, comisión) y al pulsarla hace clic en el original.
+    (function () {
+        const contenido = document.getElementById('contentArea');
+        const sidebar = document.querySelector('.sidebar');
+        const cabecera = document.querySelector('.header-text');
+        const SECUNDARIOS = ['btnCambiarComision', 'btnCerrarSesion'];
+        let enReportes = false; // true = se muestran las opciones de "Generar Reporte"
+
+        function visible(b) {
+            return b.style.display !== 'none' && !b.closest('.huaro-oculto');
+        }
+
+        function crearTarjeta(original) {
+            const texto = original.textContent.trim().replace(/\s+/g, ' ');
+            const partes = texto.match(/^([^\p{L}\p{N}]+)\s*(.*)$/u);
+            const tarjeta = document.createElement('button');
+            tarjeta.type = 'button';
+            tarjeta.className = 'tarjeta-menu' + (SECUNDARIOS.includes(original.id) ? ' tarjeta-secundaria' : '');
+            const icono = document.createElement('span');
+            icono.className = 'icono';
+            icono.textContent = partes ? partes[1].trim() : '▪';
+            const rotulo = document.createElement('span');
+            rotulo.textContent = partes ? partes[2] : texto;
+            tarjeta.append(icono, rotulo);
+            tarjeta.disabled = original.disabled;
+            tarjeta.title = original.disabled ? 'Primero carga el archivo Excel' : (original.title || '');
+            tarjeta.addEventListener('click', () => original.click());
+            return tarjeta;
+        }
+
+        // Campos del reporte (toma, tipo, cultivo, deuda, gráficos): son los mismos elementos de la
+        // barra lateral; se trasladan al submenú de "Generar Reporte" y vuelven a su sitio al salir.
+        const campos = ['tomaSelect', 'tipoReporte', 'cultivoFiltro', 'deudaMinima', 'incluirGraficos']
+            .map(id => document.getElementById(id)?.closest('.form-group, .checkbox-group'))
+            .filter(Boolean);
+        campos.forEach(c => c.classList.add('campo-reporte'));
+        const marca = document.createComment('campos-reporte');
+        if (campos.length) sidebar.insertBefore(marca, campos[0]);
+        const panel = document.createElement('div');
+        panel.className = 'filtros-reporte';
+
+        function devolverCampos() {
+            if (campos.length && campos[0].parentElement === panel) marca.after(...campos);
+            panel.remove();
+        }
+
+        function alGenerar(original) {
+            const tarjeta = crearTarjeta(original);
+            // Se devuelven los campos ANTES del clic: el reporte reemplaza el contenido de la pantalla
+            const clon = tarjeta.cloneNode(true);
+            clon.addEventListener('click', () => { devolverCampos(); original.click(); repintar(); });
+            return clon;
+        }
+
+        function pintarMenu() {
+            const bienvenida = contenido.querySelector(':scope > .welcome-screen');
+            document.body.classList.toggle('con-menu-tarjetas', !!bienvenida);
+            document.body.classList.remove('filtros-en-menu');
+            if (!bienvenida) { enReportes = false; devolverCampos(); return; }
+            let menu = bienvenida.querySelector('.menu-tarjetas');
+            if (!menu) {
+                menu = document.createElement('div');
+                menu.className = 'menu-tarjetas';
+                bienvenida.insertBefore(menu, bienvenida.querySelector('.alert'));
+            }
+            const botones = [...sidebar.querySelectorAll(':scope > .btn'), ...cabecera.querySelectorAll(':scope > button')]
+                .filter(b => b.id && visible(b));
+            botones.sort((a, b) => SECUNDARIOS.includes(a.id) - SECUNDARIOS.includes(b.id));
+
+            // "Reporte Consolidado" no tiene tarjeta propia: es la opción "TODAS LAS TOMAS" de la lista
+            const generar = botones.find(b => b.id === 'btnGenerar');
+            const consolidado = botones.find(b => b.id === 'btnConsolidado');
+            if (!generar) {
+                enReportes = false;
+                devolverCampos();
+                menu.replaceChildren(...botones.map(crearTarjeta));
+                return;
+            }
+            document.body.classList.add('filtros-en-menu');
+            if (enReportes) {
+                if (panel.nextElementSibling !== menu) bienvenida.insertBefore(panel, menu);
+                if (campos[0]?.parentElement !== panel) panel.append(...campos);
+                const porToma = alGenerar(generar);
+                const volver = crearBoton('←', 'Volver', () => { enReportes = false; repintar(); });
+                volver.classList.add('tarjeta-secundaria');
+                // Un solo botón: el consolidado se elige en la lista de tomas ("TODAS LAS TOMAS")
+                menu.replaceChildren(porToma, volver);
+                return;
+            }
+            devolverCampos();
+            menu.replaceChildren(...botones.filter(b => b !== consolidado).map(b => {
+                if (b !== generar) return crearTarjeta(b);
+                const tarjeta = crearBoton('🔍', 'Generar Reporte', () => { enReportes = true; repintar(); });
+                tarjeta.title = 'Elegir toma, filtros y tipo de reporte';
+                return tarjeta;
+            }));
+        }
+
+        function crearBoton(signo, texto, alPulsar) {
+            const tarjeta = document.createElement('button');
+            tarjeta.type = 'button';
+            tarjeta.className = 'tarjeta-menu';
+            const icono = document.createElement('span');
+            icono.className = 'icono';
+            icono.textContent = signo;
+            const rotulo = document.createElement('span');
+            rotulo.textContent = texto;
+            tarjeta.append(icono, rotulo);
+            tarjeta.addEventListener('click', alPulsar);
+            return tarjeta;
+        }
+
+        // Mientras se pinta, el observador se desconecta para no reaccionar a sus propios cambios
+        const observador = new MutationObserver(() => repintar());
+        function repintar() {
+            observador.disconnect();
+            pintarMenu();
+            observador.observe(contenido, { childList: true });
+            [sidebar, cabecera].forEach(zona => observador.observe(zona,
+                { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'disabled'] }));
+        }
+        repintar();
+    })();
     </script>
 </body>
 </html>
